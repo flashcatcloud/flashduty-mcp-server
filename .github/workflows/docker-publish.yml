@@ -12,8 +12,18 @@ on:
     branches: ["main", "next"]
     # Publish semver tags as releases.
     tags: ["v*.*.*"]
+    paths-ignore:
+      - "**.md"
+      - LICENSE
   pull_request:
     branches: ["main", "next"]
+    paths-ignore:
+      - "**.md"
+      - LICENSE
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   # Use docker.io for Docker Hub if empty
