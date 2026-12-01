@@ -78,7 +78,8 @@ jobs:
         with:
           images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
           tags: |
-            type=schedule,pattern=weekly
+            # Scheduled builds keep the historic "nightly" tag name for existing pullers.
+            type=schedule
             type=ref,event=branch
             type=ref,event=tag
             type=ref,event=pr
