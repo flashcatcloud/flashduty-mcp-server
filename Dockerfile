@@ -1,5 +1,9 @@
-FROM golang:1.26.4-alpine AS build
+# The build stage runs on the builder's native platform and cross-compiles
+# (pure Go, CGO off) for each target, so multi-arch builds never run the Go
+# toolchain under QEMU emulation.
+FROM --platform=$BUILDPLATFORM golang:1.26.4-alpine AS build
 ARG VERSION="dev"
+ARG TARGETOS
 ARG TARGETARCH
 
 # Set the working directory
@@ -14,7 +18,7 @@ RUN --mount=type=cache,target=/var/cache/apk \
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
     --mount=type=bind,target=. \
-    CGO_ENABLED=0 GOARCH=${TARGETARCH} go build -ldflags="-s -w -X main.version=${VERSION} -X main.commit=$(git rev-parse HEAD) -X main.date=$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+    CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -ldflags="-s -w -X main.version=${VERSION} -X main.commit=$(git rev-parse HEAD) -X main.date=$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
     -o /bin/flashduty-mcp-server cmd/flashduty-mcp-server/main.go
 
 # Make a stage to run the app
