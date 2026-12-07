@@ -1,6 +1,7 @@
 package flashduty
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -11,16 +12,20 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"runtime/debug"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
 
-	"github.com/mark3labs/mcp-go/mcp"
-	"github.com/mark3labs/mcp-go/server"
+	"github.com/modelcontextprotocol/go-sdk/auth"
+	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"github.com/modelcontextprotocol/go-sdk/oauthex"
 
-	pkgerrors "github.com/flashcatcloud/flashduty-mcp-server/pkg/errors"
 	"github.com/flashcatcloud/flashduty-mcp-server/pkg/flashduty"
 	mcplog "github.com/flashcatcloud/flashduty-mcp-server/pkg/log"
+	"github.com/flashcatcloud/flashduty-mcp-server/pkg/toolsets"
 	"github.com/flashcatcloud/flashduty-mcp-server/pkg/trace"
 	"github.com/flashcatcloud/flashduty-mcp-server/pkg/translations"
 )
@@ -72,7 +77,7 @@ func toolsetRequested(requested []string, targetToolset string) bool {
 	return false
 }
 
-func NewMCPServer(cfg FlashdutyConfig) (*server.MCPServer, error) {
+func NewMCPServer(cfg FlashdutyConfig) (*mcp.Server, error) {
 	cleanedToolsets := make([]string, 0, len(cfg.EnabledToolsets))
 	for _, ts := range cfg.EnabledToolsets {
 		if trimmed := strings.TrimSpace(ts); trimmed != "" {
@@ -88,57 +93,7 @@ func NewMCPServer(cfg FlashdutyConfig) (*server.MCPServer, error) {
 		cfg.Translator = translations.NullTranslationHelper
 	}
 
-	toJSONString := func(v any) string {
-		data, err := json.Marshal(v)
-		if err != nil {
-			return fmt.Sprintf("%v", v)
-		}
-		return string(data)
-	}
-
-	buildLogAttrs := func(ctx context.Context, id any, method mcp.MCPMethod, extraAttrs ...any) []any {
-		attrs := []any{}
-		if tc := trace.FromContext(ctx); tc != nil {
-			attrs = append(attrs, "trace_id", tc.TraceID)
-		}
-		attrs = append(attrs, "id", id, "method", method)
-		return append(attrs, extraAttrs...)
-	}
-
-	hookLogger := func() *slog.Logger {
-		if cfg.Logger != nil {
-			return newRedactingLogger(cfg.Logger)
-		}
-		return newRedactingLogger(slog.Default())
-	}
-
-	hooks := &server.Hooks{
-		OnBeforeAny: []server.BeforeAnyHookFunc{
-			func(ctx context.Context, _ any, _ mcp.MCPMethod, _ any) {
-				pkgerrors.ContextWithFlashdutyErrors(ctx)
-			},
-			func(ctx context.Context, id any, method mcp.MCPMethod, message any) {
-				attrs := buildLogAttrs(ctx, id, method, "params", RedactAppKey(mcplog.TruncateBodyDefault(toJSONString(message))))
-				hookLogger().Info("mcp request", attrs...)
-			},
-		},
-		OnSuccess: []server.OnSuccessHookFunc{
-			func(ctx context.Context, id any, method mcp.MCPMethod, message any, result any) {
-				attrs := buildLogAttrs(ctx, id, method, "result", RedactAppKey(mcplog.TruncateBodyDefault(toJSONString(result))))
-				hookLogger().Info("mcp response", attrs...)
-			},
-		},
-		OnError: []server.OnErrorHookFunc{
-			func(ctx context.Context, id any, method mcp.MCPMethod, message any, err error) {
-				errMsg := ""
-				if err != nil {
-					errMsg = RedactAppKey(err.Error())
-				}
-				attrs := buildLogAttrs(ctx, id, method, "error", errMsg)
-				hookLogger().Error("mcp error", attrs...)
-			},
-		},
-	}
+	logger := newRedactingLogger(cmp.Or(cfg.Logger, slog.Default()))
 
 	getClientFn := func(ctx context.Context) (context.Context, *flashduty.Clients, error) {
 		return getClient(ctx, cfg, cfg.Version)
@@ -146,100 +101,145 @@ func NewMCPServer(cfg FlashdutyConfig) (*server.MCPServer, error) {
 
 	// Create default toolsets and enable configured server-level toolsets
 	tsg := flashduty.DefaultToolsetGroup(getClientFn, cfg.ReadOnly, cfg.Translator)
-	err := tsg.EnableToolsets(cfg.EnabledToolsets)
-	if err != nil {
+	if err := tsg.EnableToolsets(cfg.EnabledToolsets); err != nil {
 		return nil, fmt.Errorf("failed to enable toolsets: %w", err)
 	}
 
-	toolMeta := tsg.ToolMetadataMap()
-	serverEnabledToolsets := tsg.EnabledToolsetSet()
-
-	checkToolAccess := func(ctx context.Context, toolName string, annotations *mcp.ToolAnnotation) error {
-		reqCfg, hasReqCfg := ConfigFromContext(ctx)
-
-		meta, known := toolMeta[toolName]
-		isReadOnlyTool := false
-		if known {
-			isReadOnlyTool = meta.ReadOnly
-		} else if annotations != nil && annotations.ReadOnlyHint != nil {
-			isReadOnlyTool = *annotations.ReadOnlyHint
-		}
-
-		// Server-level ReadOnly can never be downgraded by per-request config.
-		effectiveReadOnly := cfg.ReadOnly || (hasReqCfg && reqCfg.ReadOnly)
-		if effectiveReadOnly && !isReadOnlyTool {
-			return fmt.Errorf("permission denied: tool %q is a write operation and disabled in read-only mode", toolName)
-		}
-
-		// Client toolsets can only intersect/subset server-enabled toolsets, never expand them.
-		if known {
-			if !serverEnabledToolsets[meta.Toolset] {
-				return fmt.Errorf("tool %q is disabled: toolset %q is not enabled on this server", toolName, meta.Toolset)
-			}
-			if hasReqCfg && len(reqCfg.EnabledToolsets) > 0 && !toolsetRequested(reqCfg.EnabledToolsets, meta.Toolset) {
-				return fmt.Errorf("tool %q is disabled: toolset %q is not enabled for this request", toolName, meta.Toolset)
-			}
-		} else if hasReqCfg && len(reqCfg.EnabledToolsets) > 0 && !toolsetRequested(reqCfg.EnabledToolsets, "") {
-			return fmt.Errorf("tool %q is disabled: not in enabled toolsets", toolName)
-		}
-
-		return nil
-	}
-
-	toolFilter := func(ctx context.Context, tools []mcp.Tool) []mcp.Tool {
-		filtered := make([]mcp.Tool, 0, len(tools))
-		for _, tool := range tools {
-			ann := tool.Annotations
-			if checkToolAccess(ctx, tool.Name, &ann) == nil {
-				filtered = append(filtered, tool)
-			}
-		}
-		return filtered
-	}
-
-	toolPolicyMiddleware := func(next server.ToolHandlerFunc) server.ToolHandlerFunc {
-		return func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-			if err := checkToolAccess(ctx, request.Params.Name, nil); err != nil {
-				return nil, err
-			}
-			return next(ctx, request)
-		}
-	}
-
-	flashdutyServer := server.NewMCPServer(
-		"flashduty-mcp-server",
-		cfg.Version,
-		server.WithHooks(hooks),
-		server.WithInstructions(cfg.Translator("SERVER_INSTRUCTIONS", serverInstructions)),
-		server.WithToolFilter(toolFilter),
-		server.WithToolHandlerMiddleware(toolPolicyMiddleware),
-	)
-
-	// Register all mcp functionality with the server
+	flashdutyServer := mcp.NewServer(&mcp.Implementation{Name: "flashduty-mcp-server", Version: cfg.Version}, &mcp.ServerOptions{
+		Instructions: cfg.Translator("SERVER_INSTRUCTIONS", serverInstructions),
+		// Advertise only tools; the SDK default would also claim logging.
+		Capabilities: &mcp.ServerCapabilities{},
+	})
 	tsg.RegisterAll(flashdutyServer)
+	flashdutyServer.AddReceivingMiddleware(recoverPanics(logger), logRequests(logger), cancelWithRequest, withClientInfo, toolPolicy(tsg.ToolMetadataMap()))
 
 	return flashdutyServer, nil
 }
 
-func newStreamableHTTPServer(mcpServer *server.MCPServer, logger *slog.Logger, contextFunc server.HTTPContextFunc) *server.StreamableHTTPServer {
-	return server.NewStreamableHTTPServer(
-		mcpServer,
-		// mcp-go v0.55 renamed the transport logger option to
-		// WithStreamableHTTPLogger and switched it to *slog.Logger, so the
-		// former slogAdapter shim is no longer needed.
-		server.WithStreamableHTTPLogger(newRedactingLogger(logger)),
-		// Return 405 for GET requests — this server doesn't use server-initiated
-		// features (sampling, elicitation). Without this, the SDK's standalone SSE
-		// GET hangs indefinitely because mcp-go creates an orphan session and blocks.
-		server.WithDisableStreaming(true),
-		// Keep no per-session state. Credentials arrive with every request and
-		// nothing server-initiated is sent, so a session carries nothing. In
-		// stateful mode every initialize registers a session that is freed only
-		// by an explicit DELETE, which most clients never send, so memory grows
-		// with the number of handshakes until the process is killed.
-		server.WithStateLess(true),
-		server.WithHTTPContextFunc(contextFunc),
-	)
+// toolPolicy applies a request's ?read_only and ?toolsets to the tools the
+// server registered: tools/list leaves out the excluded tools, and tools/call
+// answers for them exactly as for a tool that does not exist.
+func toolPolicy(meta map[string]toolsets.ToolMetadata) mcp.Middleware {
+	allowed := func(ctx context.Context, name string) bool {
+		reqCfg, ok := ConfigFromContext(ctx)
+		m, known := meta[name]
+		if !ok || !known {
+			return true
+		}
+		if reqCfg.ReadOnly && !m.ReadOnly {
+			return false
+		}
+		return len(reqCfg.EnabledToolsets) == 0 || toolsetRequested(reqCfg.EnabledToolsets, m.Toolset)
+	}
+	return func(next mcp.MethodHandler) mcp.MethodHandler {
+		return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
+			switch r := req.(type) {
+			case *mcp.CallToolRequest:
+				if r.Params != nil && !allowed(ctx, r.Params.Name) {
+					return nil, &jsonrpc.Error{Code: jsonrpc.CodeInvalidParams, Message: fmt.Sprintf("unknown tool %q", r.Params.Name)}
+				}
+			case *mcp.ListToolsRequest:
+				res, err := next(ctx, method, req)
+				if list, ok := res.(*mcp.ListToolsResult); ok && err == nil {
+					visible := make([]*mcp.Tool, 0, len(list.Tools))
+					for _, t := range list.Tools {
+						if allowed(ctx, t.Name) {
+							visible = append(visible, t)
+						}
+					}
+					list.Tools = visible
+				}
+				return res, err
+			}
+			return next(ctx, method, req)
+		}
+	}
+}
+
+// recoverPanics turns a panic while handling one message into an internal
+// error for that message. The SDK runs handlers on its own goroutines, where
+// an unrecovered panic would end the process and every client's requests.
+func recoverPanics(logger *slog.Logger) mcp.Middleware {
+	return func(next mcp.MethodHandler) mcp.MethodHandler {
+		return func(ctx context.Context, method string, req mcp.Request) (res mcp.Result, err error) {
+			defer func() {
+				if v := recover(); v != nil {
+					logger.Error("mcp handler panic", "method", method, "panic", fmt.Sprint(v), "stack", string(debug.Stack()))
+					res, err = nil, &jsonrpc.Error{Code: jsonrpc.CodeInternalError, Message: "internal error"}
+				}
+			}()
+			return next(ctx, method, req)
+		}
+	}
+}
+
+// cancelWithRequest cancels a handler's context when the HTTP request that
+// carried the message ends, so a client that disconnects stops the upstream
+// calls made for it. The SDK passes the request's values to handlers but not
+// its cancellation.
+func cancelWithRequest(next mcp.MethodHandler) mcp.MethodHandler {
+	return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
+		if httpCtx, ok := ctx.Value(httpRequestCtxKey).(context.Context); ok {
+			var cancel context.CancelFunc
+			ctx, cancel = context.WithCancel(ctx)
+			defer cancel()
+			stop := context.AfterFunc(httpCtx, cancel)
+			defer stop()
+		}
+		return next(ctx, method, req)
+	}
+}
+
+// withClientInfo puts the client's initialize-time name and version on the
+// context, where the upstream request hook adds them to the User-Agent.
+func withClientInfo(next mcp.MethodHandler) mcp.MethodHandler {
+	return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
+		if ss, ok := req.GetSession().(*mcp.ServerSession); ok {
+			if p := ss.InitializeParams(); p != nil && p.ClientInfo != nil && p.ClientInfo.Name != "" {
+				ctx = contextWithClientInfo(ctx, p.ClientInfo)
+			}
+		}
+		return next(ctx, method, req)
+	}
+}
+
+// logRequests logs each received message and its outcome. Lines for
+// tools/call also carry the tool name, the duration, and whether the tool
+// reported an error, so tool usage can be aggregated from the logs.
+func logRequests(logger *slog.Logger) mcp.Middleware {
+	toJSON := func(v any) string {
+		data, err := json.Marshal(v)
+		if err != nil {
+			return fmt.Sprintf("%v", v)
+		}
+		return RedactAppKey(mcplog.TruncateBodyDefault(string(data)))
+	}
+	return func(next mcp.MethodHandler) mcp.MethodHandler {
+		return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
+			var attrs []any
+			if tc := trace.FromContext(ctx); tc != nil {
+				attrs = append(attrs, "trace_id", tc.TraceID)
+			}
+			attrs = append(attrs, "method", method)
+			if call, ok := req.(*mcp.CallToolRequest); ok && call.Params != nil {
+				attrs = append(attrs, "tool", call.Params.Name)
+			}
+			logger.Info("mcp request", slices.Concat(attrs, []any{"params", toJSON(req.GetParams())})...)
+
+			start := time.Now()
+			res, err := next(ctx, method, req)
+			attrs = append(attrs, "duration_ms", time.Since(start).Milliseconds())
+			if err != nil {
+				logger.Error("mcp error", slices.Concat(attrs, []any{"error", RedactAppKey(err.Error())})...)
+				return res, err
+			}
+			if call, ok := res.(*mcp.CallToolResult); ok {
+				attrs = append(attrs, "is_error", call.IsError)
+			}
+			logger.Info("mcp response", slices.Concat(attrs, []any{"result", toJSON(res)})...)
+			return res, nil
+		}
+	}
 }
 
 type StdioServerConfig struct {
@@ -299,8 +299,6 @@ func RunStdioServer(cfg StdioServerConfig) error {
 		return nil
 	}
 
-	stdioServer := server.NewStdioServer(flashdutyServer)
-
 	// Setup slog logger
 	var slogHandler slog.Handler
 	if cfg.LogFilePath != "" {
@@ -323,9 +321,7 @@ func RunStdioServer(cfg StdioServerConfig) error {
 			loggedIO := mcplog.NewIOLogger(in, out, logger)
 			in, out = loggedIO, loggedIO
 		}
-		// enable Flashduty errors in the context
-		ctx := pkgerrors.ContextWithFlashdutyErrors(ctx)
-		errC <- stdioServer.Listen(ctx, in, out)
+		errC <- flashdutyServer.Run(ctx, &mcp.IOTransport{Reader: io.NopCloser(in), Writer: nopWriteCloser{out}})
 	}()
 
 	// Output flashduty-mcp-server string
@@ -370,6 +366,10 @@ type HTTPServerConfig struct {
 	// Path to the log file if not stderr
 	LogFilePath string
 }
+
+// wellKnownProtectedResourcePath is where RFC 9728 protected resource
+// metadata is served.
+const wellKnownProtectedResourcePath = "/.well-known/oauth-protected-resource"
 
 // oauthTokenPrefix marks access tokens issued by the Flashduty authorization
 // server; any other bearer credential is an APP key.
@@ -502,7 +502,7 @@ func firstHeaderValue(r *http.Request, name string) string {
 func requireCredential(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if extractCredential(r) == "" {
-			metadataURL := requestOrigin(r) + server.WellKnownProtectedResourcePath + r.URL.Path
+			metadataURL := requestOrigin(r) + wellKnownProtectedResourcePath + r.URL.Path
 			w.Header().Set("WWW-Authenticate", fmt.Sprintf("Bearer resource_metadata=%q", metadataURL))
 			http.Error(w, "missing credential: authenticate with OAuth or send Authorization: Bearer <app_key>", http.StatusUnauthorized)
 			return
@@ -516,7 +516,7 @@ func requireCredential(next http.Handler) http.Handler {
 // origin; the authorization server is the Flashduty API base URL.
 func protectedResourceMetadataHandler(path, authorizationServer string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		server.NewProtectedResourceMetadataHandler(server.ProtectedResourceMetadataConfig{
+		auth.ProtectedResourceMetadataHandler(&oauthex.ProtectedResourceMetadata{
 			Resource:             requestOrigin(r) + path,
 			AuthorizationServers: []string{authorizationServer},
 		}).ServeHTTP(w, r)
@@ -529,9 +529,9 @@ func newHTTPMux(mcpHandler http.Handler, baseURL string) *http.ServeMux {
 	mux := http.NewServeMux()
 	for _, path := range []string{"/mcp", "/flashduty"} { // /flashduty is kept for backward compatibility
 		mux.Handle(path, requireCredential(mcpHandler))
-		mux.Handle(server.WellKnownProtectedResourcePath+path, protectedResourceMetadataHandler(path, baseURL))
+		mux.Handle(wellKnownProtectedResourcePath+path, protectedResourceMetadataHandler(path, baseURL))
 	}
-	mux.Handle(server.WellKnownProtectedResourcePath, protectedResourceMetadataHandler("/mcp", baseURL))
+	mux.Handle(wellKnownProtectedResourcePath, protectedResourceMetadataHandler("/mcp", baseURL))
 	return mux
 }
 
@@ -565,7 +565,9 @@ func newHTTPHandler(cfg HTTPServerConfig, translator translations.TranslationHel
 		return nil, fmt.Errorf("failed to create MCP server: %w", err)
 	}
 
-	httpServer := newStreamableHTTPServer(mcpServer, logger, func(ctx context.Context, r *http.Request) context.Context {
+	mcpHandler := newStreamableHTTPHandler(mcpServer, logger)
+	withRequestContext := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ctx := r.Context()
 		// Extract W3C Trace Context from HTTP headers, or generate a new one
 		traceCtx, traceErr := trace.FromHTTPHeadersOrNew(r.Header)
 		if traceErr != nil {
@@ -573,16 +575,12 @@ func newHTTPHandler(cfg HTTPServerConfig, translator translations.TranslationHel
 		} else {
 			ctx = trace.ContextWithTraceContext(ctx, traceCtx)
 		}
-
-		// Note: HTTP request logging is handled by MCP hooks (OnBeforeAny, OnSuccess, OnError)
-		// which provide more detailed information including method, params, and results.
-
 		reqCfg := buildHTTPRequestConfig(r, defaultBaseURL, cfg.ReadOnly, logger)
 		reqCfg.Version = cfg.Version
-		return ContextWithConfig(ctx, reqCfg)
+		mcpHandler.ServeHTTP(w, r.WithContext(ContextWithConfig(ctx, reqCfg)))
 	})
 
-	return newHTTPMux(httpServer, defaultBaseURL), nil
+	return newHTTPMux(withRequestContext, defaultBaseURL), nil
 }
 
 func RunHTTPServer(cfg HTTPServerConfig) error {
@@ -657,4 +655,34 @@ func RunHTTPServer(cfg HTTPServerConfig) error {
 
 	logger.Info("Server exited properly")
 	return nil
+}
+
+// nopWriteCloser leaves the underlying writer open on Close, as the stdio
+// transport does for os.Stdout.
+type nopWriteCloser struct{ io.Writer }
+
+func (nopWriteCloser) Close() error { return nil }
+
+// newStreamableHTTPHandler serves s over stateless streamable HTTP with plain
+// JSON responses. Credentials arrive with every request and nothing is sent
+// server-initiated, so a session would carry nothing.
+func newStreamableHTTPHandler(s *mcp.Server, logger *slog.Logger) http.Handler {
+	h := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return s }, &mcp.StreamableHTTPOptions{
+		Stateless:    true,
+		JSONResponse: true,
+		// The DNS rebinding check rejects loopback connections whose Host is
+		// not loopback, which breaks a reverse proxy on the same host. It
+		// guards servers that act on ambient authority; every request here
+		// must carry its own credential, which a rebound page cannot supply.
+		DisableLocalhostProtection: true,
+		Logger:                     newRedactingLogger(logger),
+	})
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// The spec asks clients to accept both JSON and SSE; responses here are
+		// always JSON, so a client that lists only one of them is served too.
+		if r.Method == http.MethodPost {
+			r.Header.Set("Accept", "application/json, text/event-stream")
+		}
+		h.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), httpRequestCtxKey, r.Context())))
+	})
 }

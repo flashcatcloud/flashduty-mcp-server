@@ -1,11 +1,12 @@
 package toolsets
 
 import (
+	"context"
+	"encoding/json"
 	"fmt"
 	"strings"
 
-	"github.com/mark3labs/mcp-go/mcp"
-	"github.com/mark3labs/mcp-go/server"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 type ToolsetDoesNotExistError struct {
@@ -30,34 +31,31 @@ func NewToolsetDoesNotExistError(name string) *ToolsetDoesNotExistError {
 	return &ToolsetDoesNotExistError{Name: name}
 }
 
-func NewServerTool(tool mcp.Tool, handler server.ToolHandlerFunc) server.ServerTool {
-	return server.ServerTool{Tool: tool, Handler: handler}
+// HandlerFunc handles one tools/call with its decoded arguments.
+type HandlerFunc func(ctx context.Context, args map[string]any) (*mcp.CallToolResult, error)
+
+// ServerTool pairs a tool definition with its handler.
+type ServerTool struct {
+	Tool    *mcp.Tool
+	Handler HandlerFunc
 }
 
-func NewServerResourceTemplate(resourceTemplate mcp.ResourceTemplate, handler server.ResourceTemplateHandlerFunc) ServerResourceTemplate {
-	return ServerResourceTemplate{
-		resourceTemplate: resourceTemplate,
-		handler:          handler,
-	}
+func NewServerTool(tool *mcp.Tool, handler HandlerFunc) ServerTool {
+	return ServerTool{Tool: tool, Handler: handler}
 }
 
-func NewServerPrompt(prompt mcp.Prompt, handler server.PromptHandlerFunc) ServerPrompt {
-	return ServerPrompt{
-		Prompt:  prompt,
-		Handler: handler,
-	}
-}
-
-// ServerResourceTemplate represents a resource template that can be registered with the MCP server.
-type ServerResourceTemplate struct {
-	resourceTemplate mcp.ResourceTemplate
-	handler          server.ResourceTemplateHandlerFunc
-}
-
-// ServerPrompt represents a prompt that can be registered with the MCP server.
-type ServerPrompt struct {
-	Prompt  mcp.Prompt
-	Handler server.PromptHandlerFunc
+// register adds the tool to s. Arguments that are absent, null, or not a JSON
+// object decode to an empty map, so handlers report the missing parameters.
+func (st ServerTool) register(s *mcp.Server) {
+	h := st.Handler
+	s.AddTool(st.Tool, func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		var args map[string]any
+		_ = json.Unmarshal(req.Params.Arguments, &args)
+		if args == nil {
+			args = map[string]any{}
+		}
+		return h(ctx, args)
+	})
 }
 
 // Toolset represents a collection of MCP functionality that can be enabled or disabled as a group.
@@ -66,82 +64,21 @@ type Toolset struct {
 	Description string
 	Enabled     bool
 	readOnly    bool
-	writeTools  []server.ServerTool
-	readTools   []server.ServerTool
-	// resources are not tools, but the community seems to be moving towards namespaces as a broader concept
-	// and in order to have multiple servers running concurrently, we want to avoid overlapping resources too.
-	resourceTemplates []ServerResourceTemplate
-	// prompts are also not tools but are namespaced similarly
-	prompts []ServerPrompt
+	writeTools  []ServerTool
+	readTools   []ServerTool
 }
 
-func (t *Toolset) GetActiveTools() []server.ServerTool {
-	if t.Enabled {
-		if t.readOnly {
-			return t.readTools
-		}
-		return append(t.readTools, t.writeTools...)
-	}
-	return nil
-}
-
-func (t *Toolset) GetAvailableTools() []server.ServerTool {
-	if t.readOnly {
-		return t.readTools
-	}
-	return append(t.readTools, t.writeTools...)
-}
-
-func (t *Toolset) RegisterTools(s *server.MCPServer) {
+func (t *Toolset) RegisterTools(s *mcp.Server) {
 	if !t.Enabled {
 		return
 	}
 	for _, tool := range t.readTools {
-		s.AddTool(tool.Tool, tool.Handler)
+		tool.register(s)
 	}
 	if !t.readOnly {
 		for _, tool := range t.writeTools {
-			s.AddTool(tool.Tool, tool.Handler)
+			tool.register(s)
 		}
-	}
-}
-
-func (t *Toolset) AddResourceTemplates(templates ...ServerResourceTemplate) *Toolset {
-	t.resourceTemplates = append(t.resourceTemplates, templates...)
-	return t
-}
-
-func (t *Toolset) AddPrompts(prompts ...ServerPrompt) *Toolset {
-	t.prompts = append(t.prompts, prompts...)
-	return t
-}
-
-func (t *Toolset) GetActiveResourceTemplates() []ServerResourceTemplate {
-	if !t.Enabled {
-		return nil
-	}
-	return t.resourceTemplates
-}
-
-func (t *Toolset) GetAvailableResourceTemplates() []ServerResourceTemplate {
-	return t.resourceTemplates
-}
-
-func (t *Toolset) RegisterResourcesTemplates(s *server.MCPServer) {
-	if !t.Enabled {
-		return
-	}
-	for _, resource := range t.resourceTemplates {
-		s.AddResourceTemplate(resource.resourceTemplate, resource.handler)
-	}
-}
-
-func (t *Toolset) RegisterPrompts(s *server.MCPServer) {
-	if !t.Enabled {
-		return
-	}
-	for _, prompt := range t.prompts {
-		s.AddPrompt(prompt.Prompt, prompt.Handler)
 	}
 }
 
@@ -150,10 +87,10 @@ func (t *Toolset) SetReadOnly() {
 	t.readOnly = true
 }
 
-func (t *Toolset) AddWriteTools(tools ...server.ServerTool) *Toolset {
+func (t *Toolset) AddWriteTools(tools ...ServerTool) *Toolset {
 	// Silently ignore if the toolset is read-only to avoid any breach of that contract
 	for _, tool := range tools {
-		if *tool.Tool.Annotations.ReadOnlyHint {
+		if tool.Tool.Annotations.ReadOnlyHint {
 			panic(fmt.Sprintf("tool (%s) is incorrectly annotated as read-only", tool.Tool.Name))
 		}
 	}
@@ -163,9 +100,9 @@ func (t *Toolset) AddWriteTools(tools ...server.ServerTool) *Toolset {
 	return t
 }
 
-func (t *Toolset) AddReadTools(tools ...server.ServerTool) *Toolset {
+func (t *Toolset) AddReadTools(tools ...ServerTool) *Toolset {
 	for _, tool := range tools {
-		if !*tool.Tool.Annotations.ReadOnlyHint {
+		if !tool.Tool.Annotations.ReadOnlyHint {
 			panic(fmt.Sprintf("tool (%s) must be annotated as read-only", tool.Tool.Name))
 		}
 	}
@@ -255,11 +192,9 @@ func (tg *ToolsetGroup) EnableToolset(name string) error {
 	return nil
 }
 
-func (tg *ToolsetGroup) RegisterAll(s *server.MCPServer) {
+func (tg *ToolsetGroup) RegisterAll(s *mcp.Server) {
 	for _, toolset := range tg.Toolsets {
 		toolset.RegisterTools(s)
-		toolset.RegisterResourcesTemplates(s)
-		toolset.RegisterPrompts(s)
 	}
 }
 

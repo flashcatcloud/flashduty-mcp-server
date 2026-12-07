@@ -10,10 +10,11 @@ import (
 	"time"
 
 	flashduty "github.com/flashcatcloud/go-flashduty"
-	"github.com/mark3labs/mcp-go/mcp"
-	"github.com/mark3labs/mcp-go/server"
+	"github.com/google/jsonschema-go/jsonschema"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/flashcatcloud/flashduty-mcp-server/internal/timeutil"
+	"github.com/flashcatcloud/flashduty-mcp-server/pkg/toolsets"
 	"github.com/flashcatcloud/flashduty-mcp-server/pkg/translations"
 )
 
@@ -53,45 +54,50 @@ const incidentSinceDescription = SinceDescription +
 	" You may omit BOTH since and until to query current/open incidents; the tool then defaults to the last 30 days."
 
 // QueryIncidents creates a tool to query incidents with enriched data
-func QueryIncidents(getClient GetFlashdutyClientFn, t translations.TranslationHelperFunc) (tool mcp.Tool, handler server.ToolHandlerFunc) {
-	return mcp.NewTool("query_incidents",
-			mcp.WithDescription(t("TOOL_QUERY_INCIDENTS_DESCRIPTION", queryIncidentsDescription)),
-			mcp.WithToolAnnotation(mcp.ToolAnnotation{
+func QueryIncidents(getClient GetFlashdutyClientFn, t translations.TranslationHelperFunc) (*mcp.Tool, toolsets.HandlerFunc) {
+	return &mcp.Tool{
+			Name:        "query_incidents",
+			Description: t("TOOL_QUERY_INCIDENTS_DESCRIPTION", queryIncidentsDescription),
+			Annotations: &mcp.ToolAnnotations{
 				Title:        t("TOOL_QUERY_INCIDENTS_USER_TITLE", "Query incidents"),
-				ReadOnlyHint: ToBoolPtr(true),
-			}),
-			mcp.WithString("incident_ids", mcp.Description("Comma-separated incident IDs for direct lookup. If provided, other filters are ignored.")),
-			mcp.WithString("progress", mcp.Description("Filter by status. Valid values: Triggered, Processing, Closed. Comma-separated for multiple."), mcp.Enum("Triggered", "Processing", "Closed", "Triggered,Processing", "Processing,Closed", "Triggered,Closed", "Triggered,Processing,Closed")),
-			mcp.WithString("severity", mcp.Description("Filter by severity level. Valid values: Info, Warning, Critical."), mcp.Enum("Info", "Warning", "Critical")),
-			mcp.WithString("channel_ids", mcp.Description("Comma-separated collaboration space IDs to filter by. Backend expects an array — singular channel_id is silently ignored.")),
-			WithSince(mcp.Description(incidentSinceDescription)),
-			WithUntil(),
-			mcp.WithString("query", mcp.Description("Free-text search across title, labels, and content (Doris full-text). A 24-char hex string is resolved as an incident ID; a 6-char string is resolved as an incident num. Prefer this over picking exact filter values when the user gives a fuzzy keyword."), mcp.MaxLength(200)),
-			mcp.WithString("nums", mcp.Description("Comma-separated short incident ids (num — the 6-char id shown in the UI, e.g. 311510). Matched within the since/until window; the backend caps the list span at ~30 days, so incidents older than that must be looked up by their full incident_id.")),
-			mcp.WithNumber("limit", mcp.Description(LimitDescription), mcp.DefaultNumber(20), mcp.Min(1), mcp.Max(100)),
-			mcp.WithNumber("page", mcp.Description(PageDescription), mcp.DefaultNumber(1), mcp.Min(1)),
-		), func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+				ReadOnlyHint: true,
+			},
+			InputSchema: &jsonschema.Schema{
+				Type: "object",
+				Properties: map[string]*jsonschema.Schema{
+					"incident_ids": {Type: "string", Description: "Comma-separated incident IDs for direct lookup. If provided, other filters are ignored."},
+					"progress":     {Type: "string", Description: "Filter by status. Valid values: Triggered, Processing, Closed. Comma-separated for multiple.", Enum: []any{"Triggered", "Processing", "Closed", "Triggered,Processing", "Processing,Closed", "Triggered,Closed", "Triggered,Processing,Closed"}},
+					"severity":     {Type: "string", Description: "Filter by severity level. Valid values: Info, Warning, Critical.", Enum: []any{"Info", "Warning", "Critical"}},
+					"channel_ids":  {Type: "string", Description: "Comma-separated collaboration space IDs to filter by. Backend expects an array — singular channel_id is silently ignored."},
+					"since":        {Type: "string", Description: incidentSinceDescription},
+					"until":        {Type: "string", Description: UntilDescription},
+					"query":        {Type: "string", Description: "Free-text search across title, labels, and content (Doris full-text). A 24-char hex string is resolved as an incident ID; a 6-char string is resolved as an incident num. Prefer this over picking exact filter values when the user gives a fuzzy keyword.", MaxLength: jsonschema.Ptr(200)},
+					"nums":         {Type: "string", Description: "Comma-separated short incident ids (num — the 6-char id shown in the UI, e.g. 311510). Matched within the since/until window; the backend caps the list span at ~30 days, so incidents older than that must be looked up by their full incident_id."},
+					"limit":        limitSchema(LimitDescription),
+					"page":         pageSchema(PageDescription),
+				},
+			},
+		}, func(ctx context.Context, args map[string]any) (*mcp.CallToolResult, error) {
 			ctx, client, err := getClient(ctx)
 			if err != nil {
 				return nil, fmt.Errorf("failed to get Flashduty client: %w", err)
 			}
 
-			args := request.GetArguments()
-			incidentIdsStr, _ := OptionalParam[string](request, "incident_ids")
-			progress, _ := OptionalParam[string](request, "progress")
-			severity, _ := OptionalParam[string](request, "severity")
-			channelIdsStr, _ := OptionalParam[string](request, "channel_ids")
-			query, _ := OptionalParam[string](request, "query")
-			nums, _ := OptionalParam[string](request, "nums")
-			limit, page := optionalPaging(request, defaultQueryLimit)
+			incidentIdsStr, _ := OptionalParam[string](args, "incident_ids")
+			progress, _ := OptionalParam[string](args, "progress")
+			severity, _ := OptionalParam[string](args, "severity")
+			channelIdsStr, _ := OptionalParam[string](args, "channel_ids")
+			query, _ := OptionalParam[string](args, "query")
+			nums, _ := OptionalParam[string](args, "nums")
+			limit, page := optionalPaging(args, defaultQueryLimit)
 
 			startTime, err := timeutil.ParseAny(args["since"])
 			if err != nil {
-				return mcp.NewToolResultError(fmt.Sprintf("invalid since: %v", err)), nil
+				return ToolError(fmt.Sprintf("invalid since: %v", err)), nil
 			}
 			endTime, err := parseUntilArg(args["until"])
 			if err != nil {
-				return mcp.NewToolResultError(fmt.Sprintf("invalid until: %v", err)), nil
+				return ToolError(fmt.Sprintf("invalid until: %v", err)), nil
 			}
 
 			// "current open incidents" with no window is the common ask, so when
@@ -105,7 +111,7 @@ func QueryIncidents(getClient GetFlashdutyClientFn, t translations.TranslationHe
 			untilProvided := argProvided(args["until"])
 			if !sinceProvided {
 				if untilProvided {
-					return mcp.NewToolResultError("`since` is required when `until` is set; omit both to default to the last 30 days, or pass a relative duration like \"30d\""), nil
+					return ToolError("`since` is required when `until` is set; omit both to default to the last 30 days, or pass a relative duration like \"30d\""), nil
 				}
 				endTime = time.Now().Unix()
 				startTime = endTime - int64(DefaultIncidentWindow/time.Second)
@@ -117,11 +123,11 @@ func QueryIncidents(getClient GetFlashdutyClientFn, t translations.TranslationHe
 			if incidentIdsStr != "" {
 				incidentIDs := parseCommaSeparatedStrings(incidentIdsStr)
 				if len(incidentIDs) == 0 {
-					return mcp.NewToolResultError("incident_ids must contain at least one valid ID when specified"), nil
+					return ToolError("incident_ids must contain at least one valid ID when specified"), nil
 				}
 				items, err := listIncidentsByIDs(ctx, client.New, incidentIDs)
 				if err != nil {
-					return mcp.NewToolResultError(fmt.Sprintf("Unable to retrieve incidents: %v", err)), nil
+					return ToolError(fmt.Sprintf("Unable to retrieve incidents: %v", err)), nil
 				}
 				return MarshalResult(map[string]any{
 					"incidents": items,
@@ -153,7 +159,7 @@ func QueryIncidents(getClient GetFlashdutyClientFn, t translations.TranslationHe
 			if channelIdsStr != "" {
 				channelIDs := parseCommaSeparatedInts(channelIdsStr)
 				if len(channelIDs) == 0 {
-					return mcp.NewToolResultError("channel_ids must contain at least one valid ID when specified"), nil
+					return ToolError("channel_ids must contain at least one valid ID when specified"), nil
 				}
 				req.ChannelIDs = make([]int64, len(channelIDs))
 				for i, id := range channelIDs {
@@ -166,12 +172,12 @@ func QueryIncidents(getClient GetFlashdutyClientFn, t translations.TranslationHe
 			}
 
 			if err := validateTimeWindow(startTime, endTime); err != nil {
-				return mcp.NewToolResultError(err.Error()), nil
+				return ToolError(err.Error()), nil
 			}
 
 			out, _, err := client.New.Incidents.List(ctx, req)
 			if err != nil {
-				return mcp.NewToolResultError(fmt.Sprintf("Unable to retrieve incidents: %v", err)), nil
+				return ToolError(fmt.Sprintf("Unable to retrieve incidents: %v", err)), nil
 			}
 
 			total := int(out.Total)
@@ -185,28 +191,35 @@ func QueryIncidents(getClient GetFlashdutyClientFn, t translations.TranslationHe
 const queryIncidentTimelineDescription = `Query timeline events for incidents. Returns events like created, assigned, acknowledged, resolved, notifications. Each event includes created_at (RFC3339) and creator_id (the actor's numeric ID, 0 = system); resolve creator_id to a display name with query_members when you need the actor's name.`
 
 // QueryIncidentTimeline creates a tool to query incident timeline
-func QueryIncidentTimeline(getClient GetFlashdutyClientFn, t translations.TranslationHelperFunc) (tool mcp.Tool, handler server.ToolHandlerFunc) {
-	return mcp.NewTool("query_incident_timeline",
-			mcp.WithDescription(t("TOOL_QUERY_INCIDENT_TIMELINE_DESCRIPTION", queryIncidentTimelineDescription)),
-			mcp.WithToolAnnotation(mcp.ToolAnnotation{
+func QueryIncidentTimeline(getClient GetFlashdutyClientFn, t translations.TranslationHelperFunc) (*mcp.Tool, toolsets.HandlerFunc) {
+	return &mcp.Tool{
+			Name:        "query_incident_timeline",
+			Description: t("TOOL_QUERY_INCIDENT_TIMELINE_DESCRIPTION", queryIncidentTimelineDescription),
+			Annotations: &mcp.ToolAnnotations{
 				Title:        t("TOOL_QUERY_INCIDENT_TIMELINE_USER_TITLE", "Query incident timeline"),
-				ReadOnlyHint: ToBoolPtr(true),
-			}),
-			mcp.WithString("incident_ids", mcp.Required(), mcp.Description("Comma-separated incident IDs to query timeline for. Event types: i_new (created), i_assign (assigned), i_ack (acknowledged), i_rslv (resolved), i_notify (notification), i_comm (comment), i_r_* (field updates).")),
-		), func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+				ReadOnlyHint: true,
+			},
+			InputSchema: &jsonschema.Schema{
+				Type: "object",
+				Properties: map[string]*jsonschema.Schema{
+					"incident_ids": {Type: "string", Description: "Comma-separated incident IDs to query timeline for. Event types: i_new (created), i_assign (assigned), i_ack (acknowledged), i_rslv (resolved), i_notify (notification), i_comm (comment), i_r_* (field updates)."},
+				},
+				Required: []string{"incident_ids"},
+			},
+		}, func(ctx context.Context, args map[string]any) (*mcp.CallToolResult, error) {
 			ctx, client, err := getClient(ctx)
 			if err != nil {
 				return nil, fmt.Errorf("failed to get Flashduty client: %w", err)
 			}
 
-			incidentIdsStr, err := RequiredParam[string](request, "incident_ids")
+			incidentIdsStr, err := RequiredParam[string](args, "incident_ids")
 			if err != nil {
-				return mcp.NewToolResultError(err.Error()), nil
+				return ToolError(err.Error()), nil
 			}
 
 			incidentIDs := parseCommaSeparatedStrings(incidentIdsStr)
 			if len(incidentIDs) == 0 {
-				return mcp.NewToolResultError("incident_ids must contain at least one valid ID"), nil
+				return ToolError("incident_ids must contain at least one valid ID"), nil
 			}
 
 			// go-flashduty's Incidents.Feed returns one incident's timeline per
@@ -218,7 +231,7 @@ func QueryIncidentTimeline(getClient GetFlashdutyClientFn, t translations.Transl
 				feedReq.Limit = 100
 				out, _, err := client.New.Incidents.Feed(ctx, feedReq)
 				if err != nil {
-					return mcp.NewToolResultError(fmt.Sprintf("Unable to retrieve timeline for %s: %v", id, err)), nil
+					return ToolError(fmt.Sprintf("Unable to retrieve timeline for %s: %v", id, err)), nil
 				}
 				response = append(response, map[string]any{
 					"incident_id": id,
@@ -236,33 +249,40 @@ func QueryIncidentTimeline(getClient GetFlashdutyClientFn, t translations.Transl
 const queryIncidentAlertsDescription = `Query alerts for incidents. Returns alerts with title, severity, status, and labels.`
 
 // QueryIncidentAlerts creates a tool to query incident alerts
-func QueryIncidentAlerts(getClient GetFlashdutyClientFn, t translations.TranslationHelperFunc) (tool mcp.Tool, handler server.ToolHandlerFunc) {
-	return mcp.NewTool("query_incident_alerts",
-			mcp.WithDescription(t("TOOL_QUERY_INCIDENT_ALERTS_DESCRIPTION", queryIncidentAlertsDescription)),
-			mcp.WithToolAnnotation(mcp.ToolAnnotation{
+func QueryIncidentAlerts(getClient GetFlashdutyClientFn, t translations.TranslationHelperFunc) (*mcp.Tool, toolsets.HandlerFunc) {
+	return &mcp.Tool{
+			Name:        "query_incident_alerts",
+			Description: t("TOOL_QUERY_INCIDENT_ALERTS_DESCRIPTION", queryIncidentAlertsDescription),
+			Annotations: &mcp.ToolAnnotations{
 				Title:        t("TOOL_QUERY_INCIDENT_ALERTS_USER_TITLE", "Query incident alerts"),
-				ReadOnlyHint: ToBoolPtr(true),
-			}),
-			mcp.WithString("incident_ids", mcp.Required(), mcp.Description("Comma-separated incident IDs to query alerts for.")),
-			mcp.WithNumber("limit", mcp.Description("Maximum alerts per incident per page. Default 20, max 100. When an incident has more alerts than returned, its entry carries `truncated:true` and a `hint`."), mcp.DefaultNumber(20), mcp.Min(1), mcp.Max(100)),
-			mcp.WithNumber("page", mcp.Description("1-based page number, applied to every requested incident. Default 1. When an incident's entry is `truncated`, request `page:2` (then 3, …) to fetch its remaining alerts."), mcp.DefaultNumber(1), mcp.Min(1)),
-		), func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+				ReadOnlyHint: true,
+			},
+			InputSchema: &jsonschema.Schema{
+				Type: "object",
+				Properties: map[string]*jsonschema.Schema{
+					"incident_ids": {Type: "string", Description: "Comma-separated incident IDs to query alerts for."},
+					"limit":        limitSchema("Maximum alerts per incident per page. Default 20, max 100. When an incident has more alerts than returned, its entry carries `truncated:true` and a `hint`."),
+					"page":         pageSchema("1-based page number, applied to every requested incident. Default 1. When an incident's entry is `truncated`, request `page:2` (then 3, …) to fetch its remaining alerts."),
+				},
+				Required: []string{"incident_ids"},
+			},
+		}, func(ctx context.Context, args map[string]any) (*mcp.CallToolResult, error) {
 			ctx, client, err := getClient(ctx)
 			if err != nil {
 				return nil, fmt.Errorf("failed to get Flashduty client: %w", err)
 			}
 
-			incidentIdsStr, err := RequiredParam[string](request, "incident_ids")
+			incidentIdsStr, err := RequiredParam[string](args, "incident_ids")
 			if err != nil {
-				return mcp.NewToolResultError(err.Error()), nil
+				return ToolError(err.Error()), nil
 			}
 
 			incidentIDs := parseCommaSeparatedStrings(incidentIdsStr)
 			if len(incidentIDs) == 0 {
-				return mcp.NewToolResultError("incident_ids must contain at least one valid ID"), nil
+				return ToolError("incident_ids must contain at least one valid ID"), nil
 			}
 
-			limit, page := optionalPaging(request, defaultQueryLimit)
+			limit, page := optionalPaging(args, defaultQueryLimit)
 
 			// go-flashduty's Incidents.AlertList returns one incident's alerts
 			// per call, so fan out across the requested IDs. The page applies
@@ -276,7 +296,7 @@ func QueryIncidentAlerts(getClient GetFlashdutyClientFn, t translations.Translat
 				}
 				out, _, err := client.New.Incidents.AlertList(ctx, alertReq)
 				if err != nil {
-					return mcp.NewToolResultError(fmt.Sprintf("Unable to retrieve alerts for %s: %v", id, err)), nil
+					return ToolError(fmt.Sprintf("Unable to retrieve alerts for %s: %v", id, err)), nil
 				}
 				total := int(out.Total)
 				response = append(response, addPageHint(map[string]any{
@@ -295,37 +315,44 @@ func QueryIncidentAlerts(getClient GetFlashdutyClientFn, t translations.Translat
 const createIncidentDescription = `Create a new incident with title and severity. Optionally assign to channel or responders.`
 
 // CreateIncident creates a tool to create a new incident
-func CreateIncident(getClient GetFlashdutyClientFn, t translations.TranslationHelperFunc) (tool mcp.Tool, handler server.ToolHandlerFunc) {
-	return mcp.NewTool("create_incident",
-			mcp.WithDescription(t("TOOL_CREATE_INCIDENT_DESCRIPTION", createIncidentDescription)),
-			mcp.WithToolAnnotation(mcp.ToolAnnotation{
+func CreateIncident(getClient GetFlashdutyClientFn, t translations.TranslationHelperFunc) (*mcp.Tool, toolsets.HandlerFunc) {
+	return &mcp.Tool{
+			Name:        "create_incident",
+			Description: t("TOOL_CREATE_INCIDENT_DESCRIPTION", createIncidentDescription),
+			Annotations: &mcp.ToolAnnotations{
 				Title:        t("TOOL_CREATE_INCIDENT_USER_TITLE", "Create incident"),
-				ReadOnlyHint: ToBoolPtr(false),
-			}),
-			mcp.WithString("title", mcp.Required(), mcp.Description("Incident title. Length: 3-200 characters."), mcp.MinLength(3), mcp.MaxLength(200)),
-			mcp.WithString("severity", mcp.Required(), mcp.Description("Incident severity level."), mcp.Enum("Info", "Warning", "Critical")),
-			mcp.WithNumber("channel_id", mcp.Description("Collaboration space ID to associate the incident with.")),
-			mcp.WithString("description", mcp.Description("Incident description. Max 6144 characters."), mcp.MaxLength(6144)),
-			mcp.WithString("assigned_to", mcp.Description("Comma-separated person IDs to assign as responders. Use query_members to find IDs.")),
-		), func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+				ReadOnlyHint: false,
+			},
+			InputSchema: &jsonschema.Schema{
+				Type: "object",
+				Properties: map[string]*jsonschema.Schema{
+					"title":       {Type: "string", Description: "Incident title. Length: 3-200 characters.", MinLength: jsonschema.Ptr(3), MaxLength: jsonschema.Ptr(200)},
+					"severity":    {Type: "string", Description: "Incident severity level.", Enum: []any{"Info", "Warning", "Critical"}},
+					"channel_id":  {Type: "number", Description: "Collaboration space ID to associate the incident with."},
+					"description": {Type: "string", Description: "Incident description. Max 6144 characters.", MaxLength: jsonschema.Ptr(6144)},
+					"assigned_to": {Type: "string", Description: "Comma-separated person IDs to assign as responders. Use query_members to find IDs."},
+				},
+				Required: []string{"title", "severity"},
+			},
+		}, func(ctx context.Context, args map[string]any) (*mcp.CallToolResult, error) {
 			ctx, client, err := getClient(ctx)
 			if err != nil {
 				return nil, fmt.Errorf("failed to get Flashduty client: %w", err)
 			}
 
-			title, err := RequiredParam[string](request, "title")
+			title, err := RequiredParam[string](args, "title")
 			if err != nil {
-				return mcp.NewToolResultError(err.Error()), nil
+				return ToolError(err.Error()), nil
 			}
 
-			severity, err := RequiredParam[string](request, "severity")
+			severity, err := RequiredParam[string](args, "severity")
 			if err != nil {
-				return mcp.NewToolResultError(err.Error()), nil
+				return ToolError(err.Error()), nil
 			}
 
-			channelID, _ := OptionalInt(request, "channel_id")
-			description, _ := OptionalParam[string](request, "description")
-			assignedToStr, _ := OptionalParam[string](request, "assigned_to")
+			channelID, _ := OptionalInt(args, "channel_id")
+			description, _ := OptionalParam[string](args, "description")
+			assignedToStr, _ := OptionalParam[string](args, "assigned_to")
 
 			req := &flashduty.CreateIncidentRequest{
 				Title:            title,
@@ -344,7 +371,7 @@ func CreateIncident(getClient GetFlashdutyClientFn, t translations.TranslationHe
 
 			out, _, err := client.New.Incidents.Create(ctx, req)
 			if err != nil {
-				return mcp.NewToolResultError(fmt.Sprintf("Unable to create incident: %v", err)), nil
+				return ToolError(fmt.Sprintf("Unable to create incident: %v", err)), nil
 			}
 
 			return MarshalResult(out), nil
@@ -354,39 +381,46 @@ func CreateIncident(getClient GetFlashdutyClientFn, t translations.TranslationHe
 const updateIncidentDescription = `Update incident built-in fields (title, description, severity, impact, root_cause, resolution) and/or custom fields. Only provided fields are updated. Built-in fields are sent in a single round-trip.`
 
 // UpdateIncident creates a tool to update an incident
-func UpdateIncident(getClient GetFlashdutyClientFn, t translations.TranslationHelperFunc) (tool mcp.Tool, handler server.ToolHandlerFunc) {
-	return mcp.NewTool("update_incident",
-			mcp.WithDescription(t("TOOL_UPDATE_INCIDENT_DESCRIPTION", updateIncidentDescription)),
-			mcp.WithToolAnnotation(mcp.ToolAnnotation{
+func UpdateIncident(getClient GetFlashdutyClientFn, t translations.TranslationHelperFunc) (*mcp.Tool, toolsets.HandlerFunc) {
+	return &mcp.Tool{
+			Name:        "update_incident",
+			Description: t("TOOL_UPDATE_INCIDENT_DESCRIPTION", updateIncidentDescription),
+			Annotations: &mcp.ToolAnnotations{
 				Title:        t("TOOL_UPDATE_INCIDENT_USER_TITLE", "Update incident"),
-				ReadOnlyHint: ToBoolPtr(false),
-			}),
-			mcp.WithString("incident_id", mcp.Required(), mcp.Description("The incident ID to update.")),
-			mcp.WithString("title", mcp.Description("New incident title. Length: 3-200 characters."), mcp.MinLength(3), mcp.MaxLength(200)),
-			mcp.WithString("description", mcp.Description("New incident description. Length: 3-6144 characters."), mcp.MinLength(3), mcp.MaxLength(6144)),
-			mcp.WithString("severity", mcp.Description("New severity level."), mcp.Enum("Info", "Warning", "Critical")),
-			mcp.WithString("impact", mcp.Description("Business/user impact statement. Length: 3-6144 characters."), mcp.MinLength(3), mcp.MaxLength(6144)),
-			mcp.WithString("root_cause", mcp.Description("Root cause of the incident. Length: 3-6144 characters."), mcp.MinLength(3), mcp.MaxLength(6144)),
-			mcp.WithString("resolution", mcp.Description("How the incident was resolved. Length: 3-6144 characters."), mcp.MinLength(3), mcp.MaxLength(6144)),
-			mcp.WithString("custom_fields", mcp.Description("JSON object of custom field updates. Format: {\"field_name\": \"value\"}. Field names must match ^[a-z][a-z0-9_]*$. Use query_fields to discover available fields.")),
-		), func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+				ReadOnlyHint: false,
+			},
+			InputSchema: &jsonschema.Schema{
+				Type: "object",
+				Properties: map[string]*jsonschema.Schema{
+					"incident_id":   {Type: "string", Description: "The incident ID to update."},
+					"title":         {Type: "string", Description: "New incident title. Length: 3-200 characters.", MinLength: jsonschema.Ptr(3), MaxLength: jsonschema.Ptr(200)},
+					"description":   {Type: "string", Description: "New incident description. Length: 3-6144 characters.", MinLength: jsonschema.Ptr(3), MaxLength: jsonschema.Ptr(6144)},
+					"severity":      {Type: "string", Description: "New severity level.", Enum: []any{"Info", "Warning", "Critical"}},
+					"impact":        {Type: "string", Description: "Business/user impact statement. Length: 3-6144 characters.", MinLength: jsonschema.Ptr(3), MaxLength: jsonschema.Ptr(6144)},
+					"root_cause":    {Type: "string", Description: "Root cause of the incident. Length: 3-6144 characters.", MinLength: jsonschema.Ptr(3), MaxLength: jsonschema.Ptr(6144)},
+					"resolution":    {Type: "string", Description: "How the incident was resolved. Length: 3-6144 characters.", MinLength: jsonschema.Ptr(3), MaxLength: jsonschema.Ptr(6144)},
+					"custom_fields": {Type: "string", Description: "JSON object of custom field updates. Format: {\"field_name\": \"value\"}. Field names must match ^[a-z][a-z0-9_]*$. Use query_fields to discover available fields."},
+				},
+				Required: []string{"incident_id"},
+			},
+		}, func(ctx context.Context, args map[string]any) (*mcp.CallToolResult, error) {
 			ctx, client, err := getClient(ctx)
 			if err != nil {
 				return nil, fmt.Errorf("failed to get Flashduty client: %w", err)
 			}
 
-			incidentID, err := RequiredParam[string](request, "incident_id")
+			incidentID, err := RequiredParam[string](args, "incident_id")
 			if err != nil {
-				return mcp.NewToolResultError(err.Error()), nil
+				return ToolError(err.Error()), nil
 			}
 
-			title, _ := OptionalParam[string](request, "title")
-			description, _ := OptionalParam[string](request, "description")
-			severity, _ := OptionalParam[string](request, "severity")
-			impact, _ := OptionalParam[string](request, "impact")
-			rootCause, _ := OptionalParam[string](request, "root_cause")
-			resolution, _ := OptionalParam[string](request, "resolution")
-			customFieldsStr, _ := OptionalParam[string](request, "custom_fields")
+			title, _ := OptionalParam[string](args, "title")
+			description, _ := OptionalParam[string](args, "description")
+			severity, _ := OptionalParam[string](args, "severity")
+			impact, _ := OptionalParam[string](args, "impact")
+			rootCause, _ := OptionalParam[string](args, "root_cause")
+			resolution, _ := OptionalParam[string](args, "resolution")
+			customFieldsStr, _ := OptionalParam[string](args, "custom_fields")
 
 			// Parse custom fields JSON up front so a bad payload fails before any
 			// write hits the backend.
@@ -394,23 +428,23 @@ func UpdateIncident(getClient GetFlashdutyClientFn, t translations.TranslationHe
 			if customFieldsStr != "" {
 				customFieldsStr = strings.TrimSpace(customFieldsStr)
 				if customFieldsStr == "" {
-					return mcp.NewToolResultError("custom_fields must be a valid JSON object, not empty"), nil
+					return ToolError("custom_fields must be a valid JSON object, not empty"), nil
 				}
 				if err := json.Unmarshal([]byte(customFieldsStr), &customFields); err != nil {
-					return mcp.NewToolResultError(fmt.Sprintf("custom_fields must be a valid JSON object: %v", err)), nil
+					return ToolError(fmt.Sprintf("custom_fields must be a valid JSON object: %v", err)), nil
 				}
 				if len(customFields) == 0 {
-					return mcp.NewToolResultError("custom_fields must contain at least one field"), nil
+					return ToolError("custom_fields must contain at least one field"), nil
 				}
 				// Validate field names locally so users get fast, clear errors before round-tripping to the API.
 				for fieldName := range customFields {
 					if fieldName == "" {
-						return mcp.NewToolResultError("custom_fields contains an empty field name"), nil
+						return ToolError("custom_fields contains an empty field name"), nil
 					}
 					for _, c := range fieldName {
 						isValid := (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_'
 						if !isValid {
-							return mcp.NewToolResultError(fmt.Sprintf("custom field name '%s' contains invalid characters (only alphanumeric and underscore allowed)", fieldName)), nil
+							return ToolError(fmt.Sprintf("custom field name '%s' contains invalid characters (only alphanumeric and underscore allowed)", fieldName)), nil
 						}
 					}
 				}
@@ -449,7 +483,7 @@ func UpdateIncident(getClient GetFlashdutyClientFn, t translations.TranslationHe
 
 			if len(updatedFields) > 0 {
 				if _, err := client.New.Incidents.Reset(ctx, resetReq); err != nil {
-					return mcp.NewToolResultError(fmt.Sprintf("Unable to update incident: %v", err)), nil
+					return ToolError(fmt.Sprintf("Unable to update incident: %v", err)), nil
 				}
 			}
 
@@ -462,13 +496,13 @@ func UpdateIncident(getClient GetFlashdutyClientFn, t translations.TranslationHe
 					FieldName:  name,
 					FieldValue: value,
 				}); err != nil {
-					return mcp.NewToolResultError(fmt.Sprintf("Unable to update custom fields: %v", err)), nil
+					return ToolError(fmt.Sprintf("Unable to update custom fields: %v", err)), nil
 				}
 				updatedFields = append(updatedFields, name)
 			}
 
 			if len(updatedFields) == 0 {
-				return mcp.NewToolResultError("no fields specified to update"), nil
+				return ToolError("no fields specified to update"), nil
 			}
 
 			return MarshalResult(map[string]any{
@@ -482,32 +516,39 @@ func UpdateIncident(getClient GetFlashdutyClientFn, t translations.TranslationHe
 const ackIncidentDescription = `Acknowledge incidents. Moves status from Triggered to Processing.`
 
 // AckIncident creates a tool to acknowledge incidents
-func AckIncident(getClient GetFlashdutyClientFn, t translations.TranslationHelperFunc) (tool mcp.Tool, handler server.ToolHandlerFunc) {
-	return mcp.NewTool("ack_incident",
-			mcp.WithDescription(t("TOOL_ACK_INCIDENT_DESCRIPTION", ackIncidentDescription)),
-			mcp.WithToolAnnotation(mcp.ToolAnnotation{
+func AckIncident(getClient GetFlashdutyClientFn, t translations.TranslationHelperFunc) (*mcp.Tool, toolsets.HandlerFunc) {
+	return &mcp.Tool{
+			Name:        "ack_incident",
+			Description: t("TOOL_ACK_INCIDENT_DESCRIPTION", ackIncidentDescription),
+			Annotations: &mcp.ToolAnnotations{
 				Title:        t("TOOL_ACK_INCIDENT_USER_TITLE", "Acknowledge incident"),
-				ReadOnlyHint: ToBoolPtr(false),
-			}),
-			mcp.WithString("incident_ids", mcp.Required(), mcp.Description("Comma-separated incident IDs to acknowledge. Records acknowledging user in timeline.")),
-		), func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+				ReadOnlyHint: false,
+			},
+			InputSchema: &jsonschema.Schema{
+				Type: "object",
+				Properties: map[string]*jsonschema.Schema{
+					"incident_ids": {Type: "string", Description: "Comma-separated incident IDs to acknowledge. Records acknowledging user in timeline."},
+				},
+				Required: []string{"incident_ids"},
+			},
+		}, func(ctx context.Context, args map[string]any) (*mcp.CallToolResult, error) {
 			ctx, client, err := getClient(ctx)
 			if err != nil {
 				return nil, fmt.Errorf("failed to get Flashduty client: %w", err)
 			}
 
-			incidentIdsStr, err := RequiredParam[string](request, "incident_ids")
+			incidentIdsStr, err := RequiredParam[string](args, "incident_ids")
 			if err != nil {
-				return mcp.NewToolResultError(err.Error()), nil
+				return ToolError(err.Error()), nil
 			}
 
 			incidentIDs := parseCommaSeparatedStrings(incidentIdsStr)
 			if len(incidentIDs) == 0 {
-				return mcp.NewToolResultError("incident_ids must contain at least one valid ID"), nil
+				return ToolError("incident_ids must contain at least one valid ID"), nil
 			}
 
 			if _, err := client.New.Incidents.Ack(ctx, &flashduty.AckIncidentRequest{IncidentIDs: incidentIDs}); err != nil {
-				return mcp.NewToolResultError(fmt.Sprintf("Unable to acknowledge incidents: %v", err)), nil
+				return ToolError(fmt.Sprintf("Unable to acknowledge incidents: %v", err)), nil
 			}
 
 			return MarshalResult(map[string]string{
@@ -520,32 +561,39 @@ func AckIncident(getClient GetFlashdutyClientFn, t translations.TranslationHelpe
 const closeIncidentDescription = `Close (resolve) incidents. Moves status to Closed.`
 
 // CloseIncident creates a tool to close incidents
-func CloseIncident(getClient GetFlashdutyClientFn, t translations.TranslationHelperFunc) (tool mcp.Tool, handler server.ToolHandlerFunc) {
-	return mcp.NewTool("close_incident",
-			mcp.WithDescription(t("TOOL_CLOSE_INCIDENT_DESCRIPTION", closeIncidentDescription)),
-			mcp.WithToolAnnotation(mcp.ToolAnnotation{
+func CloseIncident(getClient GetFlashdutyClientFn, t translations.TranslationHelperFunc) (*mcp.Tool, toolsets.HandlerFunc) {
+	return &mcp.Tool{
+			Name:        "close_incident",
+			Description: t("TOOL_CLOSE_INCIDENT_DESCRIPTION", closeIncidentDescription),
+			Annotations: &mcp.ToolAnnotations{
 				Title:        t("TOOL_CLOSE_INCIDENT_USER_TITLE", "Close incident"),
-				ReadOnlyHint: ToBoolPtr(false),
-			}),
-			mcp.WithString("incident_ids", mcp.Required(), mcp.Description("Comma-separated incident IDs to close/resolve. Records closing user in timeline.")),
-		), func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+				ReadOnlyHint: false,
+			},
+			InputSchema: &jsonschema.Schema{
+				Type: "object",
+				Properties: map[string]*jsonschema.Schema{
+					"incident_ids": {Type: "string", Description: "Comma-separated incident IDs to close/resolve. Records closing user in timeline."},
+				},
+				Required: []string{"incident_ids"},
+			},
+		}, func(ctx context.Context, args map[string]any) (*mcp.CallToolResult, error) {
 			ctx, client, err := getClient(ctx)
 			if err != nil {
 				return nil, fmt.Errorf("failed to get Flashduty client: %w", err)
 			}
 
-			incidentIdsStr, err := RequiredParam[string](request, "incident_ids")
+			incidentIdsStr, err := RequiredParam[string](args, "incident_ids")
 			if err != nil {
-				return mcp.NewToolResultError(err.Error()), nil
+				return ToolError(err.Error()), nil
 			}
 
 			incidentIDs := parseCommaSeparatedStrings(incidentIdsStr)
 			if len(incidentIDs) == 0 {
-				return mcp.NewToolResultError("incident_ids must contain at least one valid ID"), nil
+				return ToolError("incident_ids must contain at least one valid ID"), nil
 			}
 
 			if _, err := client.New.Incidents.Resolve(ctx, &flashduty.ResolveIncidentRequest{IncidentIDs: incidentIDs}); err != nil {
-				return mcp.NewToolResultError(fmt.Sprintf("Unable to close incidents: %v", err)), nil
+				return ToolError(fmt.Sprintf("Unable to close incidents: %v", err)), nil
 			}
 
 			return MarshalResult(map[string]string{
@@ -558,27 +606,34 @@ func CloseIncident(getClient GetFlashdutyClientFn, t translations.TranslationHel
 const listSimilarIncidentsDescription = `Find similar historical incidents. Useful for reviewing past resolutions and identifying recurring issues.`
 
 // ListSimilarIncidents creates a tool to find similar incidents
-func ListSimilarIncidents(getClient GetFlashdutyClientFn, t translations.TranslationHelperFunc) (tool mcp.Tool, handler server.ToolHandlerFunc) {
-	return mcp.NewTool("list_similar_incidents",
-			mcp.WithDescription(t("TOOL_LIST_SIMILAR_INCIDENTS_DESCRIPTION", listSimilarIncidentsDescription)),
-			mcp.WithToolAnnotation(mcp.ToolAnnotation{
+func ListSimilarIncidents(getClient GetFlashdutyClientFn, t translations.TranslationHelperFunc) (*mcp.Tool, toolsets.HandlerFunc) {
+	return &mcp.Tool{
+			Name:        "list_similar_incidents",
+			Description: t("TOOL_LIST_SIMILAR_INCIDENTS_DESCRIPTION", listSimilarIncidentsDescription),
+			Annotations: &mcp.ToolAnnotations{
 				Title:        t("TOOL_LIST_SIMILAR_INCIDENTS_USER_TITLE", "List similar incidents"),
-				ReadOnlyHint: ToBoolPtr(true),
-			}),
-			mcp.WithString("incident_id", mcp.Required(), mcp.Description("Reference incident ID to find similar historical incidents for.")),
-			mcp.WithNumber("limit", mcp.Description("Maximum number of similar incidents to return."), mcp.DefaultNumber(20), mcp.Min(1), mcp.Max(100)),
-		), func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+				ReadOnlyHint: true,
+			},
+			InputSchema: &jsonschema.Schema{
+				Type: "object",
+				Properties: map[string]*jsonschema.Schema{
+					"incident_id": {Type: "string", Description: "Reference incident ID to find similar historical incidents for."},
+					"limit":       limitSchema("Maximum number of similar incidents to return."),
+				},
+				Required: []string{"incident_id"},
+			},
+		}, func(ctx context.Context, args map[string]any) (*mcp.CallToolResult, error) {
 			ctx, client, err := getClient(ctx)
 			if err != nil {
 				return nil, fmt.Errorf("failed to get Flashduty client: %w", err)
 			}
 
-			incidentID, err := RequiredParam[string](request, "incident_id")
+			incidentID, err := RequiredParam[string](args, "incident_id")
 			if err != nil {
-				return mcp.NewToolResultError(err.Error()), nil
+				return ToolError(err.Error()), nil
 			}
 
-			limit, _ := OptionalInt(request, "limit")
+			limit, _ := OptionalInt(args, "limit")
 			if limit <= 0 {
 				limit = defaultQueryLimit
 			}
@@ -588,7 +643,7 @@ func ListSimilarIncidents(getClient GetFlashdutyClientFn, t translations.Transla
 				Limit:      flashduty.Int64(int64(limit)),
 			})
 			if err != nil {
-				return mcp.NewToolResultError(fmt.Sprintf("Unable to find similar incidents: %v", err)), nil
+				return ToolError(fmt.Sprintf("Unable to find similar incidents: %v", err)), nil
 			}
 
 			// PastList returns the full similar set without a separate total, so

@@ -4,8 +4,6 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/mark3labs/mcp-go/mcp"
-
 	"github.com/flashcatcloud/flashduty-mcp-server/internal/timeutil"
 )
 
@@ -38,15 +36,6 @@ const (
 		"future durations like \"+24h\", \"+7d\". Defaults to \"now\" when omitted. " +
 		"Must be greater than `since` and within 31 days of it."
 )
-
-// WithSince / WithUntil are convenience wrappers that apply the canonical descriptions.
-func WithSince(opts ...mcp.PropertyOption) mcp.ToolOption {
-	return mcp.WithString("since", append([]mcp.PropertyOption{mcp.Description(SinceDescription)}, opts...)...)
-}
-
-func WithUntil(opts ...mcp.PropertyOption) mcp.ToolOption {
-	return mcp.WithString("until", append([]mcp.PropertyOption{mcp.Description(UntilDescription)}, opts...)...)
-}
 
 // argProvided reports whether an MCP argument was actually supplied with a
 // usable value. It mirrors timeutil.ParseAny's "not provided" semantics: a

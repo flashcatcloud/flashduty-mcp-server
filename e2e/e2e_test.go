@@ -13,8 +13,7 @@ import (
 	"testing"
 	"time"
 
-	mcpClient "github.com/mark3labs/mcp-go/client"
-	"github.com/mark3labs/mcp-go/mcp"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/stretchr/testify/require"
 
 	"github.com/flashcatcloud/flashduty-mcp-server/internal/flashduty"
@@ -98,7 +97,7 @@ func withReadOnly(readOnly bool) clientOption {
 	}
 }
 
-func setupMCPClient(t *testing.T, options ...clientOption) *mcpClient.Client {
+func setupMCPClient(t *testing.T, options ...clientOption) *mcp.ClientSession {
 	// Get app key
 	appKey := getE2EAppKey(t)
 	baseURL := getE2EBaseURL()
@@ -113,7 +112,10 @@ func setupMCPClient(t *testing.T, options ...clientOption) *mcpClient.Client {
 
 	// By default, we run the tests including the Docker image, but with DEBUG
 	// enabled, we run the server in-process, allowing for easier debugging.
-	var client *mcpClient.Client
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	var transport mcp.Transport
 	if os.Getenv("FLASHDUTY_E2E_DEBUG") == "" {
 		ensureDockerImageBuilt(t)
 
@@ -165,9 +167,9 @@ func setupMCPClient(t *testing.T, options ...clientOption) *mcpClient.Client {
 
 		// Create the client
 		t.Log("Starting Stdio MCP client...")
-		var err error
-		client, err = mcpClient.NewStdioMCPClient(args[0], dockerEnvVars, args[1:]...)
-		require.NoError(t, err, "expected to create client successfully")
+		cmd := exec.Command(args[0], args[1:]...) //nolint:gosec // fixed docker invocation
+		cmd.Env = append(os.Environ(), dockerEnvVars...)
+		transport = &mcp.CommandTransport{Command: cmd}
 	} else {
 		// Debug mode: run server in-process
 		enabledToolsets := opts.enabledToolsets
@@ -186,48 +188,35 @@ func setupMCPClient(t *testing.T, options ...clientOption) *mcpClient.Client {
 		require.NoError(t, err, "expected to construct MCP server successfully")
 
 		t.Log("Starting In Process MCP client...")
-		client, err = mcpClient.NewInProcessClient(flashdutyServer)
-		require.NoError(t, err, "expected to create in-process client successfully")
+		clientTransport, serverTransport := mcp.NewInMemoryTransports()
+		serverSession, err := flashdutyServer.Connect(ctx, serverTransport, nil)
+		require.NoError(t, err, "expected to connect in-process server successfully")
+		t.Cleanup(func() { _ = serverSession.Close() })
+		transport = clientTransport
 	}
 
+	client, err := mcp.NewClient(&mcp.Implementation{Name: "e2e-test-client", Version: "0.0.1"}, nil).Connect(ctx, transport, nil)
+	require.NoError(t, err, "failed to initialize client")
 	t.Cleanup(func() {
 		require.NoError(t, client.Close(), "expected to close client successfully")
 	})
-
-	// Initialize the client
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-
-	request := mcp.InitializeRequest{}
-	request.Params.ProtocolVersion = "2025-03-26"
-	request.Params.ClientInfo = mcp.Implementation{
-		Name:    "e2e-test-client",
-		Version: "0.0.1",
-	}
-
-	result, err := client.Initialize(ctx, request)
-	require.NoError(t, err, "failed to initialize client")
-	require.Equal(t, "flashduty-mcp-server", result.ServerInfo.Name, "unexpected server name")
+	require.Equal(t, "flashduty-mcp-server", client.InitializeResult().ServerInfo.Name, "unexpected server name")
 
 	return client
 }
 
 // callTool is a helper function that calls a tool and returns the text content
-func callTool(t *testing.T, client *mcpClient.Client, toolName string, args map[string]any) string {
+func callTool(t *testing.T, client *mcp.ClientSession, toolName string, args map[string]any) string {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
-	request := mcp.CallToolRequest{}
-	request.Params.Name = toolName
-	request.Params.Arguments = args
-
-	response, err := client.CallTool(ctx, request)
+	response, err := client.CallTool(ctx, &mcp.CallToolParams{Name: toolName, Arguments: args})
 	require.NoError(t, err, "expected to call '%s' tool successfully", toolName)
 
 	if response.IsError {
 		// Extract error message from response
 		if len(response.Content) > 0 {
-			if textContent, ok := response.Content[0].(mcp.TextContent); ok {
+			if textContent, ok := response.Content[0].(*mcp.TextContent); ok {
 				t.Fatalf("tool '%s' returned error: %s", toolName, textContent.Text)
 			}
 		}
@@ -236,7 +225,7 @@ func callTool(t *testing.T, client *mcpClient.Client, toolName string, args map[
 
 	require.Len(t, response.Content, 1, "expected content to have one item")
 
-	textContent, ok := response.Content[0].(mcp.TextContent)
+	textContent, ok := response.Content[0].(*mcp.TextContent)
 	require.True(t, ok, "expected content to be of type TextContent")
 
 	return textContent.Text
@@ -259,8 +248,7 @@ func TestInitialize(t *testing.T) {
 	defer cancel()
 
 	// List tools to verify the server is working
-	request := mcp.ListToolsRequest{}
-	response, err := mcpClient.ListTools(ctx, request)
+	response, err := mcpClient.ListTools(ctx, nil)
 	require.NoError(t, err, "expected to list tools successfully")
 	require.NotEmpty(t, response.Tools, "expected to find at least one tool")
 
@@ -277,8 +265,7 @@ func TestToolsets(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
-	request := mcp.ListToolsRequest{}
-	response, err := mcpClient.ListTools(ctx, request)
+	response, err := mcpClient.ListTools(ctx, nil)
 	require.NoError(t, err, "expected to list tools successfully")
 
 	// Check that incident tools exist
@@ -300,8 +287,7 @@ func TestReadOnlyMode(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
-	request := mcp.ListToolsRequest{}
-	response, err := mcpClient.ListTools(ctx, request)
+	response, err := mcpClient.ListTools(ctx, nil)
 	require.NoError(t, err, "expected to list tools successfully")
 
 	// Check that read-only tools exist but write tools don't
@@ -575,14 +561,10 @@ func TestIncidentLifecycle(t *testing.T) {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 
-		request := mcp.CallToolRequest{}
-		request.Params.Name = "close_incident"
-		request.Params.Arguments = map[string]any{
-			"incident_ids": incidentID,
-		}
-
 		// Ignore errors during cleanup - the incident might already be closed
-		_, _ = mcpClient.CallTool(ctx, request)
+		_, _ = mcpClient.CallTool(ctx, &mcp.CallToolParams{Name: "close_incident", Arguments: map[string]any{
+			"incident_ids": incidentID,
+		}})
 	})
 
 	// Step 2: Query the incident to verify it was created
@@ -688,12 +670,9 @@ func TestIncidentQueryByTimeline(t *testing.T) {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 
-		request := mcp.CallToolRequest{}
-		request.Params.Name = "close_incident"
-		request.Params.Arguments = map[string]any{
+		_, _ = mcpClient.CallTool(ctx, &mcp.CallToolParams{Name: "close_incident", Arguments: map[string]any{
 			"incident_ids": incidentID,
-		}
-		_, _ = mcpClient.CallTool(ctx, request)
+		}})
 	})
 
 	// Query timeline
@@ -787,12 +766,9 @@ func TestUpdateIncident(t *testing.T) {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 
-		request := mcp.CallToolRequest{}
-		request.Params.Name = "close_incident"
-		request.Params.Arguments = map[string]any{
+		_, _ = mcpClient.CallTool(ctx, &mcp.CallToolParams{Name: "close_incident", Arguments: map[string]any{
 			"incident_ids": incidentID,
-		}
-		_, _ = mcpClient.CallTool(ctx, request)
+		}})
 	})
 
 	// Update the incident title

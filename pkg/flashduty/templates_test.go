@@ -45,13 +45,13 @@ func TestGetPresetTemplateSchemaDoesNotExposeLocale(t *testing.T) {
 	if !ok {
 		t.Fatalf("expected channel enum values, got %#v", channelSchema["enum"])
 	}
-	want := sortedChannelEnumValues()
+	want := channelEnum()
 	if len(enumVals) != len(want) {
 		t.Fatalf("expected %d channel enum values, got %d", len(want), len(enumVals))
 	}
 	for i, got := range enumVals {
-		if got.(string) != want[i] {
-			t.Fatalf("channel enum[%d] = %q, want %q", i, got.(string), want[i])
+		if got != want[i] {
+			t.Fatalf("channel enum[%d] = %v, want %v", i, got, want[i])
 		}
 	}
 }

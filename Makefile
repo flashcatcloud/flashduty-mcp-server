@@ -1,7 +1,7 @@
 # Build configuration
 BINARY_NAME := flashduty-mcp-server
 BUILD_DIR := bin
-GOLANGCI_LINT_VERSION := v2.2.1
+GOLANGCI_LINT_VERSION := v2.11.4
 GOLANGCI_LINT := $(BUILD_DIR)/golangci-lint
 GCI_VERSION := v0.13.5
 GCI := $(BUILD_DIR)/gci
