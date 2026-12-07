@@ -43,7 +43,7 @@ func listIncidentsByIDs(ctx context.Context, client *flashduty.Client, ids []str
 	return items, nil
 }
 
-const queryIncidentsDescription = `Query incidents by IDs, short ids (nums), time range, status, severity, channel, or free-text query. Returns the incident list with an alerts_total count per incident; for the actual alert objects of one or more incidents, call query_incident_alerts(incident_ids=...).`
+const queryIncidentsDescription = `Query incidents by IDs, short ids (nums), time range, status, severity, channel, or free-text query. Returns the incident list with alert_cnt (alerts in the incident) and active_alert_cnt (alerts still firing) per incident; for the actual alert objects of one or more incidents, call query_incident_alerts(incident_ids=...).`
 
 // incidentSinceDescription extends the shared SinceDescription with
 // query_incidents' optional-window behavior: omit BOTH bounds to query
