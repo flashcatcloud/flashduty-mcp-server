@@ -142,14 +142,14 @@ func (tg *ToolsetGroup) AddAlias(a *Alias) {
 }
 
 // Resolve returns the toolsets that names select: a toolset name selects
-// itself, an alias its toolsets, and "all" every toolset. Names that select
+// itself, an alias its toolsets, and "full" every toolset. Names that select
 // nothing are returned in unknown.
 func (tg *ToolsetGroup) Resolve(names []string) (selected map[string]bool, unknown []string) {
 	selected = make(map[string]bool)
 	for _, rawName := range names {
 		name := strings.TrimSpace(rawName)
 		switch {
-		case name == "all":
+		case name == "full":
 			for n := range tg.Toolsets {
 				selected[n] = true
 			}
@@ -206,7 +206,7 @@ func (tg *ToolsetGroup) EnableToolsets(names []string) error {
 	if len(unknown) > 0 {
 		return NewToolsetDoesNotExistError(unknown[0])
 	}
-	if slices.Contains(nonEmpty, "all") {
+	if slices.Contains(nonEmpty, "full") {
 		tg.everythingOn = true
 	}
 	for name := range selected {

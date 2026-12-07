@@ -164,13 +164,13 @@ func TestEnableToolsets(t *testing.T) {
 
 	// Test enabling everything through EnableToolsets
 	tsg = NewToolsetGroup(false)
-	err = tsg.EnableToolsets([]string{"all"})
+	err = tsg.EnableToolsets([]string{"full"})
 	if err != nil {
-		t.Errorf("Expected no error when enabling 'all', got: %v", err)
+		t.Errorf("Expected no error when enabling 'full', got: %v", err)
 	}
 
 	if !tsg.everythingOn {
-		t.Error("Expected everythingOn to be true after enabling 'all' via EnableToolsets")
+		t.Error("Expected everythingOn to be true after enabling 'full' via EnableToolsets")
 	}
 }
 
@@ -186,15 +186,15 @@ func TestEnableEverything(t *testing.T) {
 		t.Error("Expected toolset to be disabled initially")
 	}
 
-	// Enable "all"
-	err := tsg.EnableToolsets([]string{"all"})
+	// Enable "full"
+	err := tsg.EnableToolsets([]string{"full"})
 	if err != nil {
-		t.Errorf("Expected no error when enabling 'eall', got: %v", err)
+		t.Errorf("Expected no error when enabling 'full', got: %v", err)
 	}
 
 	// Verify everythingOn was set
 	if !tsg.everythingOn {
-		t.Error("Expected everythingOn to be true after enabling 'eall'")
+		t.Error("Expected everythingOn to be true after enabling 'full'")
 	}
 
 	// Verify the previously disabled toolset is now enabled
@@ -211,10 +211,10 @@ func TestEnableEverything(t *testing.T) {
 func TestIsEnabledWithEverythingOn(t *testing.T) {
 	tsg := NewToolsetGroup(false)
 
-	// Enable "all"
-	err := tsg.EnableToolsets([]string{"all"})
+	// Enable "full"
+	err := tsg.EnableToolsets([]string{"full"})
 	if err != nil {
-		t.Errorf("Expected no error when enabling 'all', got: %v", err)
+		t.Errorf("Expected no error when enabling 'full', got: %v", err)
 	}
 
 	// Test that any toolset name returns true with IsEnabled

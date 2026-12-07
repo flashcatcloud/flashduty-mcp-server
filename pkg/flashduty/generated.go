@@ -17,6 +17,14 @@ import (
 	"github.com/flashcatcloud/flashduty-mcp-server/pkg/toolsets"
 )
 
+// datasourceToolsInvoke is the operation whose query results the tool
+// returns as a digest (see datasourceDigest) unless raw is set.
+const (
+	datasourceToolsInvoke = "monit_datasource-tools-invoke"
+	rawDescription        = "Return the complete JSON result (cut at 100KB) instead of the default plain-text digest of a query tool's result " +
+		"(per-series min/max/avg and shape, sorted samples, table rows, constant and varying log fields, about 8KB). Diagnostic tools always return JSON."
+)
+
 // defaultWindow is the lookback of a generated tool's query window when the
 // caller omits since.
 const defaultWindow = 24 * time.Hour
@@ -99,6 +107,11 @@ func generatedTool(op *openapi.Operation, getClient GetFlashdutyClientFn) (tools
 	if op.TimeRange != nil {
 		windowRequired = replaceTimeRange(input, op.TimeRange)
 	}
+	digest := op.Name == datasourceToolsInvoke
+	if digest {
+		props, _ := input["properties"].(map[string]any)
+		props["raw"] = map[string]any{"type": "boolean", "description": rawDescription}
+	}
 	schema, err := json.Marshal(input)
 	if err != nil {
 		return toolsets.ServerTool{}, err
@@ -117,6 +130,11 @@ func generatedTool(op *openapi.Operation, getClient GetFlashdutyClientFn) (tools
 		args, err := decodeArguments(req.Params.Arguments)
 		if err != nil {
 			return ToolError(err.Error()), nil
+		}
+		raw := false
+		if digest {
+			raw, _ = args["raw"].(bool)
+			delete(args, "raw")
 		}
 		var w *window
 		if op.TimeRange != nil {
@@ -138,6 +156,11 @@ func generatedTool(op *openapi.Operation, getClient GetFlashdutyClientFn) (tools
 		}
 		if resp.Raw != nil {
 			return ToolError(fmt.Sprintf("%s answered with a %d-byte non-JSON body, which this tool cannot return", op.Name, len(resp.Raw))), nil
+		}
+		if digest && !raw {
+			if text, ok := datasourceDigest(args, data); ok {
+				return textResult([]byte(text)), nil
+			}
 		}
 		return shape.result(args, data, resp.RequestID, w), nil
 	}}, nil

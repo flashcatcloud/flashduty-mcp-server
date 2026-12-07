@@ -67,17 +67,29 @@ func toolCounts(tools []toolsets.ServerTool) string {
 func toolsetTable(g *toolsets.ToolsetGroup) string {
 	var b strings.Builder
 	b.WriteString("| Name | Tools | Contents |\n|---|---|---|\n")
-	var all []toolsets.ServerTool
+	var every []toolsets.ServerTool
 	for _, ts := range g.Toolsets {
-		all = append(all, ts.Tools()...)
+		every = append(every, ts.Tools()...)
 	}
-	fmt.Fprintf(&b, "| `all` | %s | Every toolset |\n", toolCounts(all))
+	fmt.Fprintf(&b, "| `full` | %s | Every toolset |\n", toolCounts(every))
 	aliases := make([]string, 0, len(g.Aliases))
 	for name := range g.Aliases {
 		aliases = append(aliases, name)
 	}
-	sort.Slice(aliases, func(i, j int) bool { // core first
-		return aliases[i] == "core" || (aliases[j] != "core" && aliases[i] < aliases[j])
+	rank := func(name string) int { // core, then all, then products by name
+		switch name {
+		case "core":
+			return 0
+		case "all":
+			return 1
+		}
+		return 2
+	}
+	sort.Slice(aliases, func(i, j int) bool {
+		if ri, rj := rank(aliases[i]), rank(aliases[j]); ri != rj {
+			return ri < rj
+		}
+		return aliases[i] < aliases[j]
 	})
 	for _, name := range aliases {
 		a := g.Aliases[name]

@@ -112,7 +112,7 @@ func init() {
 
 	// Add global flags that will be shared by all commands
 	rootCmd.PersistentFlags().String("app-key", "", "Flashduty APP key (can also be set via FLASHDUTY_APP_KEY environment variable)")
-	rootCmd.PersistentFlags().StringSlice("toolsets", flashdutyPkg.DefaultTools, "Comma-separated toolsets to expose: core (the curated tools, the default), all, a product (oncall, monitors, rum, ai-sre, platform), or a domain (oncall-incidents, ...). In http mode it limits what a connection can select with ?toolsets=, and every toolset is available when it is unset")
+	rootCmd.PersistentFlags().StringSlice("toolsets", flashdutyPkg.DefaultTools, "Comma-separated toolsets to expose: core (the curated tools, the default; all is the same), full (every tool), a product (oncall, monitors, rum, ai-sre, platform), or a domain (oncall-incidents, ...). In http mode it limits what a connection can select with ?toolsets=, and every toolset is available when it is unset")
 	rootCmd.PersistentFlags().Bool("read-only", false, "Restrict the server to read-only operations")
 	rootCmd.PersistentFlags().String("output-format", "json", "Output format for tool results: json (default) or toon (Token-Oriented Object Notation for reduced token usage)")
 	rootCmd.PersistentFlags().String("log-file", "", "Path to log file")

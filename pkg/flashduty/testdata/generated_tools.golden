@@ -198,7 +198,7 @@ monit_datasource-info read monitors-data-sources 277
 monit_datasource-list read monitors-data-sources 1354
 monit_datasource-sls-logstores read monitors-data-sources 506
 monit_datasource-sls-projects read monitors-data-sources 528
-monit_datasource-tools-invoke read monitors-data-sources 1399
+monit_datasource-tools-invoke read monitors-data-sources 1698
 monit_datasource-update write monitors-data-sources 27653
 monit_folder-create write monitors-rule-folders 728
 monit_folder-delete write monitors-rule-folders 253

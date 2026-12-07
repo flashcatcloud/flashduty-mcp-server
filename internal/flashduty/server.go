@@ -61,7 +61,7 @@ type FlashdutyConfig struct {
 
 // serverInstructions is the default text returned to clients in the
 // initialize response; see cfg.Translator for how it can be overridden.
-const serverInstructions = "This server provides Flashduty tools. By default it exposes a curated, task-oriented set (the core toolset). Every Flashduty Open API operation is also available as a tool named after its path (incident_list, alert-event_list, ...): the connection selects them with ?toolsets=, by domain (oncall-incidents, monitors-alert-rules, ...), by product (oncall, monitors, rum, ai-sre, platform), or all."
+const serverInstructions = "This server provides Flashduty tools. By default it exposes a curated, task-oriented set (the core toolset). Every Flashduty Open API operation is also available as a tool named after its path (incident_list, alert-event_list, ...): the connection selects them with ?toolsets=, by domain (oncall-incidents, monitors-alert-rules, ...), by product (oncall, monitors, rum, ai-sre, platform), or full (every tool)."
 
 func NewMCPServer(cfg FlashdutyConfig) (*mcp.Server, error) {
 	cleanedToolsets := make([]string, 0, len(cfg.EnabledToolsets))
@@ -566,7 +566,7 @@ func newHTTPHandler(cfg HTTPServerConfig, translator translations.TranslationHel
 
 	enabledToolsets := cfg.EnabledToolsets
 	if len(enabledToolsets) == 0 {
-		enabledToolsets = []string{"all"}
+		enabledToolsets = []string{"full"}
 	}
 
 	mcpServer, err := NewMCPServer(FlashdutyConfig{
