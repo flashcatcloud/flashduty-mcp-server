@@ -1,9 +1,10 @@
----
-name: flashduty-incident-triage
-description: Investigate a Flashduty incident end to end - find it by ID, short number or keyword, read its timeline, alerts and raw alert events, check changes made just before it started, and look up similar past incidents with their root causes. Use when the user asks what is going on with an incident, why something is paging or alerting, which incidents are open right now, or asks to triage, investigate or summarize an incident.
----
-
 # Flashduty incident triage
+
+Prereq: `SKILL.md` read.
+
+## Route here when
+
+"故障 / 事件 / 分诊 / 认领 / 汇总 / incident / outage / page / triage / investigate / summarize / what is going on / why is this alerting / which incidents are open" → this card. It finds an incident, reads its timeline, alerts and raw alert events, checks changes made just before it started, and looks up similar past incidents. A post-mortem draft is `reference/postmortem.md`; who gets paged is `reference/schedule.md`; volume and noise across many incidents is `reference/noise.md`.
 
 Steps 1 to 5 use read tools of the default `core` toolset.
 The write tools at the end are also in `core`, and the extra tools in the last section need the `oncall-incidents` toolset (`?toolsets=core,oncall-incidents` remote, `--toolsets core,oncall-incidents` local).
@@ -58,10 +59,10 @@ State: current `progress` and since when, scope (alert count, affected hosts/res
 ## Write actions (only on request)
 
 `ack_incident(incident_ids=...)`, `close_incident(incident_ids=...)`, `update_incident(incident_id=..., root_cause=..., resolution=...)`.
-Who to page next: see the `flashduty-on-call` skill.
+Who to page next: `reference/schedule.md`.
 
 ## More incident operations (`oncall-incidents`)
 
 - Read: `incident_feed(incident_id="<id>", types=["i_comm"], limit=100)` pages the timeline by type (`created_at` in Unix milliseconds); `incident_war-room-list(incident_id="<id>")` lists linked chat war rooms.
 - Write: `incident_comment(incident_ids=["<id>"], comment="...")`, `incident_assign(incident_id="<id>", assigned_to={"person_ids":[<id>]})`, `incident_merge(target_incident_id="<id>", source_incident_ids=["<id>"])`.
-- The `flashduty-tools` skill lists the rest of the toolset.
+- `reference/toolsets/oncall-incidents.md` lists the rest of the toolset.

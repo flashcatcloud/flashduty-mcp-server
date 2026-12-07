@@ -1,16 +1,17 @@
----
-name: flashduty-post-incident-review
-description: Gather the facts for a post-incident review (post-mortem, RCA) of a Flashduty incident - a timestamped timeline with actors, time to acknowledge and to close, responders, alerts and affected resources, changes before the start, recurrence from similar past incidents, and any existing post-mortem report and follow-up items. Use when the user asks to draft a postmortem, incident review or RCA, or for response metrics of one or several incidents.
----
-
 # Flashduty post-incident review
+
+Prereq: `SKILL.md` read.
+
+## Route here when
+
+"复盘 / 复盘报告 / 根因分析 / post-mortem / postmortem / post-incident review / RCA / incident review / response metrics (MTTA, MTTR) of one or several incidents" → this card. It gathers a timestamped timeline with actors, time to acknowledge and to close, responders, alerts and affected resources, changes before the start, recurrence from similar past incidents, and any existing post-mortem report and follow-up items. Live triage of an open incident is `reference/incident.md`.
 
 Steps 1 to 5 use the default `core` toolset. Existing post-mortem reports and work items need `oncall-incidents`; metrics across many incidents need `oncall-analytics`.
 Everything here reads; write the conclusions back only when the user asks.
 
 ## 1. The incident
 
-`query_incidents(incident_ids="<id>")` (or `nums="<num>", since="30d"` when you only have the short number; see `flashduty-incident-triage`).
+`query_incidents(incident_ids="<id>")` (or `nums="<num>", since="30d"` when you only have the short number; see `reference/incident.md`).
 Record `title`, `incident_severity`, `channel_name`, `start_time`, `ack_time`, `close_time`, `responders`, `impact`, `root_cause`, `resolution`, `post_mortem_id`, `has_unfinished_work_item`.
 Time to acknowledge = `ack_time` − `start_time`; time to close = `close_time` − `start_time`. Times are RFC3339; `ack_time` or `close_time` is `0` when the incident was never acknowledged or is not closed.
 
