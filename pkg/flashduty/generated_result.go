@@ -176,6 +176,8 @@ func listKey(obj map[string]any) (string, bool) {
 // completeness states whether a list page holds every result and how to fetch
 // the next page; kept < returned when the size cap cut items, and the advice
 // is then to shrink the page, since the next page would skip the cut items.
+// A list is called complete only when no page follows, no item was cut, and
+// the total is not the capped count (which only bounds the total from below).
 func (s *resultShape) completeness(args, obj map[string]any, returned, kept int) string {
 	total, hasTotal := intValue(obj["total"])
 	page, ok := intValue(args[s.pageArg])
@@ -204,6 +206,7 @@ func (s *resultShape) completeness(args, obj map[string]any, returned, kept int)
 		more = total > seen
 	}
 	cursor, _ := obj["search_after_ctx"].(string)
+	capped := hasTotal && total == totalCap
 
 	var b strings.Builder
 	switch {
@@ -228,6 +231,14 @@ func (s *resultShape) completeness(args, obj map[string]any, returned, kept int)
 		default:
 			fmt.Fprintf(&b, ". This operation does not page; to see the rest, %s.", s.narrow)
 		}
+	case capped:
+		fmt.Fprintf(&b, "Possibly incomplete: this page has %d items and ends at result %d, but the total of %d is where counting stops, so more results may exist. To see them, %s.", returned, seen, totalCap, s.narrow)
+	case known && kept < returned:
+		fmt.Fprintf(&b, "Incomplete: no further page follows, but this page is cut")
+		if hasTotal {
+			fmt.Fprintf(&b, " (%d in total)", total)
+		}
+		b.WriteString(".")
 	case known:
 		fmt.Fprintf(&b, "Complete: this page has %d items and no further page follows", returned)
 		if hasTotal {

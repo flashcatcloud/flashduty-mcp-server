@@ -297,6 +297,12 @@ func TestCompleteness(t *testing.T) {
 			"This page has 2 items of 45 in total; pass `limit` to learn whether more pages follow."},
 		{"total without paging metadata", `{}`, `{"items":[1,2],"total":2}`,
 			"Complete: this page has 2 items and no further page follows (2 in total)."},
+		{"capped total passed", `{"p":51,"limit":20}`, `{"items":[1,2],"total":1000}`,
+			"Possibly incomplete: this page has 2 items and ends at result 1002, but the total of 1000 is where counting stops, so more results may exist. To see them, lower `limit`."},
+		{"capped total reached exactly", `{"p":50,"limit":20}`, `{"items":[` + strings.Repeat("1,", 19) + `1],"total":1000}`,
+			"Possibly incomplete: this page has 20 items and ends at result 1000, but the total of 1000 is where counting stops, so more results may exist. To see them, lower `limit`."},
+		{"capped total with no next page", `{}`, `{"items":[1],"total":1000,"has_next_page":false}`,
+			"Possibly incomplete: this page has 1 items and ends at result 1, but the total of 1000 is where counting stops, so more results may exist. To see them, lower `limit`."},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			res := shape.result(decodeBody(t, []byte(tc.args)), json.RawMessage(tc.data), "", nil)
@@ -372,6 +378,21 @@ func TestResultCappedAt100KB(t *testing.T) {
 		want := fmt.Sprintf("Incomplete: more results exist. This page has 300 items of 900. Only the first %d of the 300 items on this page are included: %d were cut to keep the result under 100KB. To see them, lower `limit`.", len(got.Items), 300-len(got.Items))
 		if got.Completeness != want {
 			t.Fatalf("completeness %q lacks %q", got.Completeness, want)
+		}
+	})
+
+	t.Run("a cut last page is not complete", func(t *testing.T) {
+		res := shape.result(map[string]any{}, json.RawMessage(`{"items":[`+items+`],"total":300}`), "", nil)
+		var got struct {
+			Items        []string
+			Completeness string
+		}
+		if err := json.Unmarshal([]byte(res.Content[0].(*mcp.TextContent).Text), &got); err != nil {
+			t.Fatal(err)
+		}
+		want := fmt.Sprintf("Incomplete: no further page follows, but this page is cut (300 in total). Only the first %d of the 300 items on this page are included: %d were cut to keep the result under 100KB. To see them, lower `limit`.", len(got.Items), 300-len(got.Items))
+		if got.Completeness != want {
+			t.Fatalf("completeness\n got %s\nwant %s", got.Completeness, want)
 		}
 	})
 

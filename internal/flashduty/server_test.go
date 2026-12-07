@@ -885,7 +885,20 @@ func TestHTTPServer_GeneratedToolsetSelection(t *testing.T) {
 	assert.True(t, both["query_incidents"])
 	assert.True(t, both["incident_list"])
 
-	assert.Greater(t, len(list("?toolsets=all")), 400)
+	assert.Greater(t, len(list("?toolsets=full")), 400)
+
+	// "all" keeps its meaning from before generated tools: the curated set,
+	// with a tools/list identical to the default's.
+	toolsList := func(query string) []byte {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		res, err := newTestHTTPMCPClient(t, srv.URL+"/mcp"+query, map[string]string{"Authorization": "Bearer test-key"}).ListTools(ctx, nil)
+		require.NoError(t, err)
+		b, err := json.Marshal(res)
+		require.NoError(t, err)
+		return b
+	}
+	assert.Equal(t, string(toolsList("")), string(toolsList("?toolsets=all")))
 
 	readOnly := list("?toolsets=oncall-incidents&read_only=true")
 	assert.True(t, readOnly["incident_list"])
@@ -911,9 +924,17 @@ func TestHTTPServer_GeneratedToolsetSelection(t *testing.T) {
 // toolsets (stdio without --toolsets) registers only the curated tools.
 func TestNewMCPServer_DefaultsToCuratedTools(t *testing.T) {
 	t.Parallel()
-	s, err := NewMCPServer(FlashdutyConfig{Version: "test", APPKey: "k"})
-	require.NoError(t, err)
-	res, err := connectInMemory(t, s).ListTools(context.Background(), nil)
-	require.NoError(t, err)
-	assert.Len(t, res.Tools, 23)
+	list := func(toolsets ...string) []byte {
+		s, err := NewMCPServer(FlashdutyConfig{Version: "test", APPKey: "k", EnabledToolsets: toolsets})
+		require.NoError(t, err)
+		res, err := connectInMemory(t, s).ListTools(context.Background(), nil)
+		require.NoError(t, err)
+		b, err := json.Marshal(res)
+		require.NoError(t, err)
+		return b
+	}
+	def := list()
+	assert.Equal(t, 23, strings.Count(string(def), `"inputSchema"`))
+	assert.Equal(t, string(def), string(list("all")), "--toolsets all selects the curated tools")
+	assert.Greater(t, strings.Count(string(list("full")), `"inputSchema"`), 400)
 }

@@ -5,7 +5,7 @@ English | [中文](README_zh.md)
 The Flashduty MCP Server is a [Model Context Protocol (MCP)](https://modelcontextprotocol.io/introduction) server that provides seamless integration with Flashduty APIs, enabling advanced incident management and automation capabilities for developers and tools.
 
 > [!NOTE]
-> **Curated by default, complete on request.** Out of the box the server exposes the `core` toolset: a small set of task-oriented tools, which keeps model context small. Every Flashduty Open API operation is also available as a tool; select the ones you need by domain (`oncall-incidents`), by product (`oncall`), or `all` — see [Available Toolsets](#available-toolsets).
+> **Curated by default, complete on request.** Out of the box the server exposes the `core` toolset: a small set of task-oriented tools, which keeps model context small. Every Flashduty Open API operation is also available as a tool; select the ones you need by domain (`oncall-incidents`), by product (`oncall`), or `full` for every tool — see [Available Toolsets](#available-toolsets).
 
 ### Use Cases
 
@@ -295,7 +295,7 @@ The server provides structured logging and built-in security features:
 
 ## Available Toolsets
 
-A connection selects toolsets with `?toolsets=` (HTTP) or `--toolsets` (stdio); the default is `core`. Besides single toolsets, `all`, `core` and one name per product select several toolsets at once.
+A connection selects toolsets with `?toolsets=` (HTTP) or `--toolsets` (stdio); the default is `core`. Besides single toolsets, these names select several at once: `core`; `all`, the same tools as `core` (it named every toolset when the curated ones were the only toolsets, and keeps selecting them); `full`, every tool (450 tools, a 1.5MB tools/list, over the 128-tool limit some clients enforce); and one name per product.
 
 - `core` holds the curated tools: task-oriented, with simple arguments (comma-separated IDs, relative time windows).
 - Every other toolset holds one generated tool per Flashduty Open API operation in a domain, named after the operation's path (`/incident/list` → `incident_list`). Its input schema is the operation's request body; a time window is given as `since`/`until` (`24h`, `7d`, RFC3339, a date, or Unix seconds/milliseconds); a window the operation requires defaults to the past 24h, and the result reports the `window` sent. A list result carries `completeness`: how many items came back, the total, and how to fetch the next page. Results are capped at 100KB. Operations that upload or download files (multipart, CSV, NDJSON, archives) have no tool.
@@ -303,8 +303,9 @@ A connection selects toolsets with `?toolsets=` (HTTP) or `--toolsets` (stdio); 
 <!-- BEGIN GENERATED TOOLSETS (go test ./pkg/flashduty -run TestToolDocs -update) -->
 | Name | Tools | Contents |
 |---|---|---|
-| `all` | 450 (220 read, 230 write) | Every toolset |
+| `full` | 450 (220 read, 230 write) | Every toolset |
 | `core` | 23 (17 read, 6 write) | The curated tools, the default (the toolsets incidents, alerts, changes, status_page, users, channels, fields, templates) |
+| `all` | 23 (17 read, 6 write) | Same as core |
 | `ai-sre` | 56 (24 read, 32 write) | Every AI SRE Open API operation (the ai-sre-* toolsets) |
 | `monitors` | 46 (28 read, 18 write) | Every Monitors Open API operation (the monitors-* toolsets) |
 | `oncall` | 216 (89 read, 127 write) | Every On-call Open API operation (the oncall-* toolsets) |

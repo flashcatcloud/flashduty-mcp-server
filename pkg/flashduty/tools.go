@@ -98,6 +98,9 @@ func DefaultToolsetGroup(getClient GetFlashdutyClientFn, readOnly bool, t transl
 	group.AddToolset(templates)
 
 	group.AddAlias(&toolsets.Alias{Name: "core", Description: "The curated tools, the default (the toolsets " + strings.Join(curatedToolsets, ", ") + ")", Toolsets: curatedToolsets})
+	// "all" selected every toolset when the curated ones were all there were;
+	// configurations that set it keep getting exactly those.
+	group.AddAlias(&toolsets.Alias{Name: "all", Description: "Same as core", Toolsets: curatedToolsets})
 	if err := addGeneratedToolsets(group, getClient); err != nil {
 		return nil, fmt.Errorf("generated tools: %w", err)
 	}

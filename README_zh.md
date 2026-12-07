@@ -5,7 +5,7 @@
 Flashduty MCP Server 是一个基于 [Model Context Protocol (MCP)](https://modelcontextprotocol.io/introduction) 的服务，提供与 Flashduty API 的无缝对接，帮助开发者和工具实现智能化的故障管理与自动化运维。
 
 > [!NOTE]
-> **默认精简，按需完整。**默认只提供 `core` 工具集：一小组面向任务的工具，占用的模型上下文少。每个 Flashduty 开放 API 接口也都有对应的工具，可按领域（`oncall-incidents`）、按产品（`oncall`）或用 `all` 选择，见[工具集](#工具集)。
+> **默认精简，按需完整。**默认只提供 `core` 工具集：一小组面向任务的工具，占用的模型上下文少。每个 Flashduty 开放 API 接口也都有对应的工具，可按领域（`oncall-incidents`）、按产品（`oncall`）或用 `full` 选择全部工具，见[工具集](#工具集)。
 
 ### 应用场景
 
@@ -276,7 +276,7 @@ export FLASHDUTY_MCP_TOOL_CREATE_INCIDENT_DESCRIPTION="自定义描述"
 
 ## 工具集
 
-连接通过 `?toolsets=`（HTTP）或 `--toolsets`（stdio）选择工具集，默认 `core`。除单个工具集外，`all`、`core` 和每个产品名可一次选择多个工具集。
+连接通过 `?toolsets=`（HTTP）或 `--toolsets`（stdio）选择工具集，默认 `core`。除单个工具集外，以下名字一次选择多个工具集：`core`；`all`，与 `core` 相同（精选工具集曾是全部工具集，`all` 继续选择它们）；`full`，全部工具（450 个，tools/list 约 1.5MB，超过部分客户端 128 个工具的上限）；以及每个产品名。
 
 - `core` 是手写的精选工具：面向任务，参数简单（逗号分隔的 ID、相对时间窗口）。
 - 其余工具集按领域收录生成的工具，每个开放 API 接口一个，名字取自接口路径（`/incident/list` → `incident_list`）。入参就是接口的请求体；时间窗口用 `since`/`until` 传（`24h`、`7d`、RFC3339、日期、Unix 秒或毫秒）；接口必填的时间窗口默认过去 24 小时，结果中的 `window` 说明实际发送的区间。列表结果带 `completeness`：返回条数、总数、下一页怎么取。单次结果上限 100KB。上传或下载文件的接口（multipart、CSV、NDJSON、压缩包）没有对应工具。
@@ -284,8 +284,9 @@ export FLASHDUTY_MCP_TOOL_CREATE_INCIDENT_DESCRIPTION="自定义描述"
 <!-- BEGIN GENERATED TOOLSETS (go test ./pkg/flashduty -run TestToolDocs -update) -->
 | Name | Tools | Contents |
 |---|---|---|
-| `all` | 450 (220 read, 230 write) | Every toolset |
+| `full` | 450 (220 read, 230 write) | Every toolset |
 | `core` | 23 (17 read, 6 write) | The curated tools, the default (the toolsets incidents, alerts, changes, status_page, users, channels, fields, templates) |
+| `all` | 23 (17 read, 6 write) | Same as core |
 | `ai-sre` | 56 (24 read, 32 write) | Every AI SRE Open API operation (the ai-sre-* toolsets) |
 | `monitors` | 46 (28 read, 18 write) | Every Monitors Open API operation (the monitors-* toolsets) |
 | `oncall` | 216 (89 read, 127 write) | Every On-call Open API operation (the oncall-* toolsets) |

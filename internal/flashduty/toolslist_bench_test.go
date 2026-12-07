@@ -18,7 +18,7 @@ func BenchmarkToolsList(b *testing.B) {
 	if err != nil {
 		b.Fatal(err)
 	}
-	for _, query := range []string{"", "?toolsets=all"} {
+	for _, query := range []string{"", "?toolsets=full"} {
 		b.Run("toolsets="+strings.TrimPrefix(query, "?toolsets="), func(b *testing.B) {
 			b.ReportAllocs()
 			var size int
