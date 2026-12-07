@@ -1,15 +1,25 @@
 package flashduty
 
 import (
+	"fmt"
+	"strings"
+
 	"github.com/flashcatcloud/flashduty-mcp-server/pkg/toolsets"
 	"github.com/flashcatcloud/flashduty-mcp-server/pkg/translations"
 )
 
-// DefaultTools is the default list of enabled Flashduty toolsets
-var DefaultTools = []string{"incidents", "alerts", "changes", "status_page", "users", "channels", "fields", "templates"}
+// DefaultTools is the toolsets enabled when none are requested: the curated
+// tools.
+var DefaultTools = []string{"core"}
 
-// DefaultToolsetGroup returns the default toolset group for Flashduty
-func DefaultToolsetGroup(getClient GetFlashdutyClientFn, readOnly bool, t translations.TranslationHelperFunc) *toolsets.ToolsetGroup {
+// curatedToolsets are the toolsets of the hand-written tools, which the core
+// alias stands for.
+var curatedToolsets = []string{"incidents", "alerts", "changes", "status_page", "users", "channels", "fields", "templates"}
+
+// DefaultToolsetGroup returns the Flashduty toolsets: the curated tools, one
+// generated tool per Open API operation, and the aliases core, one per
+// product, and all.
+func DefaultToolsetGroup(getClient GetFlashdutyClientFn, readOnly bool, t translations.TranslationHelperFunc) (*toolsets.ToolsetGroup, error) {
 	group := toolsets.NewToolsetGroup(readOnly)
 
 	// Incidents toolset (8 tools)
@@ -87,5 +97,9 @@ func DefaultToolsetGroup(getClient GetFlashdutyClientFn, readOnly bool, t transl
 		)
 	group.AddToolset(templates)
 
-	return group
+	group.AddAlias(&toolsets.Alias{Name: "core", Description: "The curated tools, the default (the toolsets " + strings.Join(curatedToolsets, ", ") + ")", Toolsets: curatedToolsets})
+	if err := addGeneratedToolsets(group, getClient); err != nil {
+		return nil, fmt.Errorf("generated tools: %w", err)
+	}
+	return group, nil
 }

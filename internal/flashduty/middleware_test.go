@@ -81,6 +81,28 @@ func TestLogRequests_ToolCallLineCarriesToolOutcomeAndDuration(t *testing.T) {
 	assert.Contains(t, line, "duration_ms=")
 }
 
+func TestLogRequests_ToolsListLineCarriesToolCount(t *testing.T) {
+	t.Parallel()
+	var buf syncBuffer
+	s := mcp.NewServer(&mcp.Implementation{Name: "test", Version: "1"}, nil)
+	addTextTool(s, "a", func() string { return "" })
+	addTextTool(s, "b", func() string { return "" })
+	s.AddReceivingMiddleware(logRequests(slog.New(slog.NewTextHandler(&buf, nil))))
+	cs := connectInMemory(t, s)
+
+	_, err := cs.ListTools(context.Background(), nil)
+	require.NoError(t, err)
+
+	var line string
+	for _, l := range strings.Split(buf.String(), "\n") {
+		if strings.Contains(l, `msg="mcp response"`) && strings.Contains(l, "method=tools/list") {
+			line = l
+		}
+	}
+	assert.Contains(t, line, "tools=2")
+	assert.NotContains(t, line, "result=")
+}
+
 // postMCP sends one JSON-RPC body to the stateless HTTP handler.
 func postMCP(t *testing.T, url, accept, body string) (int, string) {
 	t.Helper()
