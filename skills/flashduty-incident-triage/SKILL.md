@@ -5,8 +5,9 @@ description: Investigate a Flashduty incident end to end - find it by ID, short 
 
 # Flashduty incident triage
 
-Every tool here is in the default `core` toolset of the Flashduty MCP server.
-All of them only read; ack, close or update an incident only when the user asks.
+Steps 1 to 5 use read tools of the default `core` toolset.
+The write tools at the end are also in `core`, and the extra tools in the last section need the `oncall-incidents` toolset (`?toolsets=core,oncall-incidents` remote, `--toolsets core,oncall-incidents` local).
+Read-only mode (`read_only=true` / `--read-only`) hides every write tool. Ack, close, update or comment on an incident only when the user asks.
 
 ## 1. Find the incident
 
@@ -57,4 +58,10 @@ State: current `progress` and since when, scope (alert count, affected hosts/res
 ## Write actions (only on request)
 
 `ack_incident(incident_ids=...)`, `close_incident(incident_ids=...)`, `update_incident(incident_id=..., root_cause=..., resolution=...)`.
-Who to page next: see the `flashduty-on-call` skill. More incident operations (comments, assignment, war rooms, merge): enable the `oncall-incidents` toolset; the `flashduty-tools` skill lists them.
+Who to page next: see the `flashduty-on-call` skill.
+
+## More incident operations (`oncall-incidents`)
+
+- Read: `incident_feed(incident_id="<id>", types=["i_comm"], limit=100)` pages the timeline by type (`created_at` in Unix milliseconds); `incident_war-room-list(incident_id="<id>")` lists linked chat war rooms.
+- Write: `incident_comment(incident_ids=["<id>"], comment="...")`, `incident_assign(incident_id="<id>", assigned_to={"person_ids":[<id>]})`, `incident_merge(target_incident_id="<id>", source_incident_ids=["<id>"])`.
+- The `flashduty-tools` skill lists the rest of the toolset.
