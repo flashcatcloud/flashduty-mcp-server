@@ -32,7 +32,7 @@ func TestSkillsNameExistingToolsAndToolsets(t *testing.T) {
 	group, err := flashduty.DefaultToolsetGroup(nil, false, translations.NullTranslationHelper)
 	require.NoError(t, err)
 	tools := group.ToolMetadataMap()
-	names := map[string]bool{"all": true}
+	names := map[string]bool{"full": true}
 	for name := range tools {
 		names[name] = true
 	}
