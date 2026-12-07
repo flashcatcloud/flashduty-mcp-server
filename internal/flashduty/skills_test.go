@@ -83,6 +83,10 @@ func TestSkills_ServedOverMCP(t *testing.T) {
 				listedURIs = append(listedURIs, listed.URI)
 				res, err := mcpskills.Get(ctx, session, &mcpskills.GetSkillParams{URI: listed.URI})
 				require.NoError(t, err)
+				// Hosts render the description into an XML-tagged skill
+				// catalog and reject one containing angle brackets.
+				require.NotContains(t, res.Skill.Frontmatter.Description(), "<", listed.URI)
+				require.NotContains(t, res.Skill.Frontmatter.Description(), ">", listed.URI)
 				manifest, static := res.Skill.Resources.List()
 				require.True(t, static, listed.URI)
 				for _, r := range manifest {
