@@ -1,0 +1,2 @@
+# Skills are served byte-for-byte with published SHA-256 digests; keep them LF on every checkout.
+skills/** text eol=lf
