@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	flashduty "github.com/flashcatcloud/go-flashduty"
-	"github.com/mark3labs/mcp-go/mcp"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/flashcatcloud/flashduty-mcp-server/pkg/translations"
 )
@@ -43,16 +43,14 @@ func newTestClients(t *testing.T, baseURL string) GetFlashdutyClientFn {
 	}
 }
 
-func callOK(t *testing.T, handler func(context.Context, mcp.CallToolRequest) (*mcp.CallToolResult, error), name string, args map[string]any) {
+func callOK(t *testing.T, handler func(context.Context, map[string]any) (*mcp.CallToolResult, error), name string, args map[string]any) {
 	t.Helper()
-	result, err := handler(context.Background(), mcp.CallToolRequest{
-		Params: mcp.CallToolParams{Name: name, Arguments: args},
-	})
+	result, err := handler(context.Background(), args)
 	if err != nil {
 		t.Fatalf("handler returned error: %v", err)
 	}
 	if result.IsError {
-		txt, _ := mcp.AsTextContent(result.Content[0])
+		txt, _ := result.Content[0].(*mcp.TextContent)
 		t.Fatalf("expected success result, got error: %s", txt.Text)
 	}
 }
@@ -192,7 +190,7 @@ func TestQueryMembersPagingReachesWire(t *testing.T) {
 // decodeResult unmarshals a tool result's JSON text payload into a map.
 func decodeResult(t *testing.T, result *mcp.CallToolResult) map[string]any {
 	t.Helper()
-	txt, ok := mcp.AsTextContent(result.Content[0])
+	txt, ok := result.Content[0].(*mcp.TextContent)
 	if !ok {
 		t.Fatalf("expected text content, got %T", result.Content[0])
 	}
@@ -247,10 +245,8 @@ func TestQueryChangesPaging(t *testing.T) {
 		defer ts.Close()
 		_, handler := QueryChanges(newTestClients(t, ts.URL), translations.NullTranslationHelper)
 
-		result, err := handler(context.Background(), mcp.CallToolRequest{
-			Params: mcp.CallToolParams{Name: "query_changes", Arguments: map[string]any{
-				"since": "7d", "until": "now", "change_ids": "c1",
-			}},
+		result, err := handler(context.Background(), map[string]any{
+			"since": "7d", "until": "now", "change_ids": "c1",
 		})
 		if err != nil || result.IsError {
 			t.Fatalf("handler failed: err=%v isErr=%v", err, result.IsError)

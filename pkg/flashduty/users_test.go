@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	flashduty "github.com/flashcatcloud/go-flashduty"
-	"github.com/mark3labs/mcp-go/mcp"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/flashcatcloud/flashduty-mcp-server/pkg/translations"
 )
@@ -43,13 +43,8 @@ func TestQueryTeamsByIDsPreservesLegacyItemsShape(t *testing.T) {
 		return ctx, &Clients{New: client}, nil
 	}, translations.NullTranslationHelper)
 
-	result, err := handler(context.Background(), mcp.CallToolRequest{
-		Params: mcp.CallToolParams{
-			Name: "query_teams",
-			Arguments: map[string]any{
-				"team_ids": "101",
-			},
-		},
+	result, err := handler(context.Background(), map[string]any{
+		"team_ids": "101",
 	})
 	if err != nil {
 		t.Fatalf("handler returned error: %v", err)
@@ -58,7 +53,7 @@ func TestQueryTeamsByIDsPreservesLegacyItemsShape(t *testing.T) {
 		t.Fatalf("expected success result, got error result: %#v", result)
 	}
 
-	textContent, ok := mcp.AsTextContent(result.Content[0])
+	textContent, ok := result.Content[0].(*mcp.TextContent)
 	if !ok {
 		t.Fatalf("expected text content, got %#v", result.Content[0])
 	}

@@ -6,49 +6,55 @@ import (
 	"time"
 
 	flashduty "github.com/flashcatcloud/go-flashduty"
-	"github.com/mark3labs/mcp-go/mcp"
-	"github.com/mark3labs/mcp-go/server"
+	"github.com/google/jsonschema-go/jsonschema"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/flashcatcloud/flashduty-mcp-server/internal/timeutil"
+	"github.com/flashcatcloud/flashduty-mcp-server/pkg/toolsets"
 	"github.com/flashcatcloud/flashduty-mcp-server/pkg/translations"
 )
 
 const queryChangesDescription = `Query change records (deployments, configurations). Useful for correlating changes with incidents.`
 
 // QueryChanges creates a tool to query change records
-func QueryChanges(getClient GetFlashdutyClientFn, t translations.TranslationHelperFunc) (tool mcp.Tool, handler server.ToolHandlerFunc) {
-	return mcp.NewTool("query_changes",
-			mcp.WithDescription(t("TOOL_QUERY_CHANGES_DESCRIPTION", queryChangesDescription)),
-			mcp.WithToolAnnotation(mcp.ToolAnnotation{
+func QueryChanges(getClient GetFlashdutyClientFn, t translations.TranslationHelperFunc) (*mcp.Tool, toolsets.HandlerFunc) {
+	return &mcp.Tool{
+			Name:        "query_changes",
+			Description: t("TOOL_QUERY_CHANGES_DESCRIPTION", queryChangesDescription),
+			Annotations: &mcp.ToolAnnotations{
 				Title:        t("TOOL_QUERY_CHANGES_USER_TITLE", "Query changes"),
-				ReadOnlyHint: ToBoolPtr(true),
-			}),
-			mcp.WithString("change_ids", mcp.Description("Comma-separated change IDs for direct lookup.")),
-			mcp.WithString("channel_ids", mcp.Description("Comma-separated collaboration space IDs to filter by. Backend expects an array — singular channel_id is silently ignored.")),
-			WithSince(),
-			WithUntil(),
-			mcp.WithString("type", mcp.Description("Filter by change type.")),
-			mcp.WithNumber("limit", mcp.Description(LimitDescription), mcp.DefaultNumber(20), mcp.Min(1), mcp.Max(100)),
-			mcp.WithNumber("page", mcp.Description(PageDescription), mcp.DefaultNumber(1), mcp.Min(1)),
-		), func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+				ReadOnlyHint: true,
+			},
+			InputSchema: &jsonschema.Schema{
+				Type: "object",
+				Properties: map[string]*jsonschema.Schema{
+					"change_ids":  {Type: "string", Description: "Comma-separated change IDs for direct lookup."},
+					"channel_ids": {Type: "string", Description: "Comma-separated collaboration space IDs to filter by. Backend expects an array — singular channel_id is silently ignored."},
+					"since":       {Type: "string", Description: SinceDescription},
+					"until":       {Type: "string", Description: UntilDescription},
+					"type":        {Type: "string", Description: "Filter by change type."},
+					"limit":       limitSchema(LimitDescription),
+					"page":        pageSchema(PageDescription),
+				},
+			},
+		}, func(ctx context.Context, args map[string]any) (*mcp.CallToolResult, error) {
 			ctx, client, err := getClient(ctx)
 			if err != nil {
 				return nil, fmt.Errorf("failed to get Flashduty client: %w", err)
 			}
 
-			args := request.GetArguments()
-			changeIdsStr, _ := OptionalParam[string](request, "change_ids")
-			channelIdsStr, _ := OptionalParam[string](request, "channel_ids")
-			changeType, _ := OptionalParam[string](request, "type")
-			limit, page := optionalPaging(request, defaultQueryLimit)
+			changeIdsStr, _ := OptionalParam[string](args, "change_ids")
+			channelIdsStr, _ := OptionalParam[string](args, "channel_ids")
+			changeType, _ := OptionalParam[string](args, "type")
+			limit, page := optionalPaging(args, defaultQueryLimit)
 
 			startTime, err := timeutil.ParseAny(args["since"])
 			if err != nil {
-				return mcp.NewToolResultError(fmt.Sprintf("invalid since: %v", err)), nil
+				return ToolError(fmt.Sprintf("invalid since: %v", err)), nil
 			}
 			endTime, err := timeutil.ParseAny(args["until"])
 			if err != nil {
-				return mcp.NewToolResultError(fmt.Sprintf("invalid until: %v", err)), nil
+				return ToolError(fmt.Sprintf("invalid until: %v", err)), nil
 			}
 			// Honor the "defaults to last hour" contract advertised in the old
 			// description: backend rejects 0/0, so we have to apply it ourselves.
@@ -59,7 +65,7 @@ func QueryChanges(getClient GetFlashdutyClientFn, t translations.TranslationHelp
 				startTime = endTime - 3600
 			}
 			if err := validateTimeWindow(startTime, endTime); err != nil {
-				return mcp.NewToolResultError(err.Error()), nil
+				return ToolError(err.Error()), nil
 			}
 
 			req := &flashduty.ListChangeRequest{
@@ -75,7 +81,7 @@ func QueryChanges(getClient GetFlashdutyClientFn, t translations.TranslationHelp
 			if channelIdsStr != "" {
 				channelIDs := parseCommaSeparatedInts(channelIdsStr)
 				if len(channelIDs) == 0 {
-					return mcp.NewToolResultError("channel_ids must contain at least one valid ID when specified"), nil
+					return ToolError("channel_ids must contain at least one valid ID when specified"), nil
 				}
 				req.ChannelIDs = make([]int64, len(channelIDs))
 				for i, id := range channelIDs {
@@ -85,7 +91,7 @@ func QueryChanges(getClient GetFlashdutyClientFn, t translations.TranslationHelp
 
 			resp, _, err := client.New.Changes.List(ctx, req)
 			if err != nil {
-				return mcp.NewToolResultError(fmt.Sprintf("Unable to retrieve changes: %v", err)), nil
+				return ToolError(fmt.Sprintf("Unable to retrieve changes: %v", err)), nil
 			}
 
 			changes := resp.Items

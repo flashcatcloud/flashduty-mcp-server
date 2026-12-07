@@ -1,9 +1,10 @@
 package flashduty
 
 import (
+	"encoding/json"
 	"fmt"
 
-	"github.com/mark3labs/mcp-go/mcp"
+	"github.com/google/jsonschema-go/jsonschema"
 )
 
 // LimitDescription is the canonical description for the `limit` parameter on
@@ -23,12 +24,12 @@ const PageDescription = "1-based page number for paging through results beyond `
 // optionalPaging reads the shared `limit` and `page` parameters that every
 // paginated list tool exposes, applying defLimit when limit is absent/invalid.
 // Centralizing this keeps the six list handlers' paging contract identical.
-func optionalPaging(r mcp.CallToolRequest, defLimit int) (limit, page int) {
-	limit, _ = OptionalInt(r, "limit")
+func optionalPaging(args map[string]any, defLimit int) (limit, page int) {
+	limit, _ = OptionalInt(args, "limit")
 	if limit <= 0 {
 		limit = defLimit
 	}
-	page, _ = OptionalInt(r, "page")
+	page, _ = OptionalInt(args, "page")
 	return limit, page
 }
 
@@ -79,4 +80,25 @@ func addPageHint(res map[string]any, count, total, page, limit int) map[string]a
 		)
 	}
 	return res
+}
+
+// limitSchema is the input schema of a paginated tool's `limit` parameter.
+func limitSchema(description string) *jsonschema.Schema {
+	return &jsonschema.Schema{
+		Type:        "number",
+		Description: description,
+		Default:     json.RawMessage("20"),
+		Minimum:     jsonschema.Ptr(float64(1)),
+		Maximum:     jsonschema.Ptr(float64(100)),
+	}
+}
+
+// pageSchema is the input schema of a paginated tool's `page` parameter.
+func pageSchema(description string) *jsonschema.Schema {
+	return &jsonschema.Schema{
+		Type:        "number",
+		Description: description,
+		Default:     json.RawMessage("1"),
+		Minimum:     jsonschema.Ptr(float64(1)),
+	}
 }

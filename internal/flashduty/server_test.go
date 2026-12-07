@@ -18,9 +18,7 @@ import (
 	"time"
 
 	goflashduty "github.com/flashcatcloud/go-flashduty"
-	mcpClient "github.com/mark3labs/mcp-go/client"
-	"github.com/mark3labs/mcp-go/client/transport"
-	"github.com/mark3labs/mcp-go/mcp"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -44,42 +42,42 @@ func (b *syncBuffer) String() string {
 	return b.buf.String()
 }
 
-func newTestHTTPMCPClient(t *testing.T, endpointURL string, headers map[string]string) *mcpClient.Client {
+// headerTransport adds fixed headers to every request.
+type headerTransport map[string]string
+
+func (h headerTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	r = r.Clone(r.Context())
+	for k, v := range h {
+		r.Header.Set(k, v)
+	}
+	return http.DefaultTransport.RoundTrip(r)
+}
+
+func newTestHTTPMCPClient(t *testing.T, endpointURL string, headers map[string]string) *mcp.ClientSession {
 	t.Helper()
 
-	var opts []transport.StreamableHTTPCOption
-	if len(headers) > 0 {
-		opts = append(opts, transport.WithHTTPHeaders(headers))
-	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
 
-	cli, err := mcpClient.NewStreamableHttpClient(endpointURL, opts...)
+	client := mcp.NewClient(&mcp.Implementation{Name: "security-test-client", Version: "1.0.0"}, nil)
+	cli, err := client.Connect(ctx, &mcp.StreamableClientTransport{
+		Endpoint:   endpointURL,
+		HTTPClient: &http.Client{Transport: headerTransport(headers)},
+	}, nil)
 	require.NoError(t, err)
 	t.Cleanup(func() {
 		_ = cli.Close()
 	})
-
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-
-	initReq := mcp.InitializeRequest{}
-	initReq.Params.ProtocolVersion = "2025-03-26"
-	initReq.Params.ClientInfo = mcp.Implementation{
-		Name:    "security-test-client",
-		Version: "1.0.0",
-	}
-	_, err = cli.Initialize(ctx, initReq)
-	require.NoError(t, err)
-
 	return cli
 }
 
-func listToolNames(t *testing.T, cli *mcpClient.Client) map[string]bool {
+func listToolNames(t *testing.T, cli *mcp.ClientSession) map[string]bool {
 	t.Helper()
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
-	res, err := cli.ListTools(ctx, mcp.ListToolsRequest{})
+	res, err := cli.ListTools(ctx, nil)
 	require.NoError(t, err)
 
 	names := make(map[string]bool, len(res.Tools))
@@ -89,9 +87,9 @@ func listToolNames(t *testing.T, cli *mcpClient.Client) map[string]bool {
 	return names
 }
 
-// TestNewStreamableHTTPServer_RejectsSSEGet asserts that GET requests are
-// rejected with 405. Without WithDisableStreaming, mcp-go's standalone SSE
-// handler creates an orphan session and hangs indefinitely.
+// TestNewStreamableHTTPServer_RejectsSSEGet asserts that a GET for a
+// standalone SSE stream is answered with 405 at once instead of held open:
+// the server sends nothing server-initiated.
 func TestNewStreamableHTTPServer_RejectsSSEGet(t *testing.T) {
 	t.Parallel()
 
@@ -104,13 +102,7 @@ func TestNewStreamableHTTPServer_RejectsSSEGet(t *testing.T) {
 		t.Fatalf("failed to create MCP server: %v", err)
 	}
 
-	httpServer := newStreamableHTTPServer(
-		mcpServer,
-		slog.New(slog.NewTextHandler(io.Discard, nil)),
-		func(ctx context.Context, _ *http.Request) context.Context {
-			return ctx
-		},
-	)
+	httpServer := newStreamableHTTPHandler(mcpServer, slog.New(slog.NewTextHandler(io.Discard, nil)))
 
 	ts := httptest.NewServer(httpServer)
 	defer ts.Close()
@@ -149,13 +141,7 @@ func TestNewStreamableHTTPServer_Stateless(t *testing.T) {
 		t.Fatalf("failed to create MCP server: %v", err)
 	}
 
-	httpServer := newStreamableHTTPServer(
-		mcpServer,
-		slog.New(slog.NewTextHandler(io.Discard, nil)),
-		func(ctx context.Context, _ *http.Request) context.Context {
-			return ctx
-		},
-	)
+	httpServer := newStreamableHTTPHandler(mcpServer, slog.New(slog.NewTextHandler(io.Discard, nil)))
 
 	ts := httptest.NewServer(httpServer)
 	defer ts.Close()
@@ -507,15 +493,13 @@ func TestHTTPServer_IgnoresClientBaseURLOverride_PreventsSSRF(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
-	res, err := cli.CallTool(ctx, mcp.CallToolRequest{
-		Params: mcp.CallToolParams{
-			Name: "query_fields",
-		},
+	res, err := cli.CallTool(ctx, &mcp.CallToolParams{
+		Name: "query_fields",
 	})
 	require.NoError(t, err)
 	require.False(t, res.IsError)
 
-	textContent, ok := mcp.AsTextContent(res.Content[0])
+	textContent, ok := res.Content[0].(*mcp.TextContent)
 	require.True(t, ok)
 	assert.NotContains(t, textContent.Text, "SECRET_CLOUD_METADATA_TOKEN_12345")
 	assert.Contains(t, textContent.Text, `"field_name":"service"`)
@@ -573,19 +557,19 @@ func TestHTTPServer_AppKeyRedactedInLogsAndUpstreamErrors(t *testing.T) {
 
 	// Case 1: HTML 502 error body is never echoed verbatim
 	mode.Store(1)
-	res1, err := cli.CallTool(ctx, mcp.CallToolRequest{Params: mcp.CallToolParams{Name: "query_fields"}})
+	res1, err := cli.CallTool(ctx, &mcp.CallToolParams{Name: "query_fields"})
 	require.NoError(t, err)
 	require.True(t, res1.IsError)
-	txt1, _ := mcp.AsTextContent(res1.Content[0])
+	txt1, _ := res1.Content[0].(*mcp.TextContent)
 	assert.NotContains(t, txt1.Text, "<html>")
 	assert.NotContains(t, txt1.Text, "ip-10-42-0-99")
 
 	// Case 2: Structured JSON error has inline app_key redacted in both tool response and logs
 	mode.Store(2)
-	res2, err := cli.CallTool(ctx, mcp.CallToolRequest{Params: mcp.CallToolParams{Name: "query_fields"}})
+	res2, err := cli.CallTool(ctx, &mcp.CallToolParams{Name: "query_fields"})
 	require.NoError(t, err)
 	require.True(t, res2.IsError)
-	txt2, _ := mcp.AsTextContent(res2.Content[0])
+	txt2, _ := res2.Content[0].(*mcp.TextContent)
 	assert.Contains(t, txt2.Text, "InvalidParameter")
 	assert.NotContains(t, txt2.Text, "leaked_inline_key_777")
 	assert.Contains(t, txt2.Text, "app_key=[REDACTED]")
@@ -663,34 +647,28 @@ func TestHTTPServer_ReadOnlyQueryParam_FiltersListAndBlocksWriteCalls(t *testing
 	defer cancel()
 
 	// 2. Direct tools/call on write tools with read_only=true is blocked before reaching upstream
-	_, err = roClient.CallTool(ctx, mcp.CallToolRequest{
-		Params: mcp.CallToolParams{
-			Name: "create_incident",
-			Arguments: map[string]any{
-				"title":    "Attempted write in read_only mode",
-				"severity": "Info",
-			},
+	_, err = roClient.CallTool(ctx, &mcp.CallToolParams{
+		Name: "create_incident",
+		Arguments: map[string]any{
+			"title":    "Attempted write in read_only mode",
+			"severity": "Info",
 		},
 	})
 	require.Error(t, err)
 	assert.Equal(t, int32(0), writeHits.Load(), "blocked write tool must never invoke upstream API")
 
 	// 3. Read tools succeed under read_only=true
-	readRes, err := roClient.CallTool(ctx, mcp.CallToolRequest{
-		Params: mcp.CallToolParams{Name: "query_fields"},
-	})
+	readRes, err := roClient.CallTool(ctx, &mcp.CallToolParams{Name: "query_fields"})
 	require.NoError(t, err)
 	require.False(t, readRes.IsError)
 	assert.Equal(t, int32(1), readHits.Load())
 
 	// 4. Write tools still work for normal read-write client on the same server
-	writeRes, err := rwClient.CallTool(ctx, mcp.CallToolRequest{
-		Params: mcp.CallToolParams{
-			Name: "create_incident",
-			Arguments: map[string]any{
-				"title":    "Allowed write",
-				"severity": "Info",
-			},
+	writeRes, err := rwClient.CallTool(ctx, &mcp.CallToolParams{
+		Name: "create_incident",
+		Arguments: map[string]any{
+			"title":    "Allowed write",
+			"severity": "Info",
 		},
 	})
 	require.NoError(t, err)
@@ -734,13 +712,11 @@ func TestHTTPServer_ServerLevelReadOnly_CannotBeBypassed(t *testing.T) {
 		assert.True(t, tools["query_fields"])
 
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		_, callErr := cli.CallTool(ctx, mcp.CallToolRequest{
-			Params: mcp.CallToolParams{
-				Name: "create_incident",
-				Arguments: map[string]any{
-					"title":    "bypass attempt",
-					"severity": "Info",
-				},
+		_, callErr := cli.CallTool(ctx, &mcp.CallToolParams{
+			Name: "create_incident",
+			Arguments: map[string]any{
+				"title":    "bypass attempt",
+				"severity": "Info",
 			},
 		})
 		cancel()
@@ -799,16 +775,12 @@ func TestHTTPServer_Toolsets_EnforcedOnListAndCall_AndCannotExpandBeyondServer(t
 	defer cancel()
 
 	// Calling a tool outside ?toolsets=users,fields is rejected before hitting upstream
-	_, err = subsetCli.CallTool(ctx, mcp.CallToolRequest{
-		Params: mcp.CallToolParams{Name: "query_channels"},
-	})
+	_, err = subsetCli.CallTool(ctx, &mcp.CallToolParams{Name: "query_channels"})
 	require.Error(t, err)
 	assert.Equal(t, int32(0), channelHits.Load())
 
 	// Calling an enabled tool succeeds
-	fieldRes, err := subsetCli.CallTool(ctx, mcp.CallToolRequest{
-		Params: mcp.CallToolParams{Name: "query_fields"},
-	})
+	fieldRes, err := subsetCli.CallTool(ctx, &mcp.CallToolParams{Name: "query_fields"})
 	require.NoError(t, err)
 	require.False(t, fieldRes.IsError)
 	assert.Equal(t, int32(1), fieldHits.Load())
@@ -833,24 +805,18 @@ func TestHTTPServer_Toolsets_EnforcedOnListAndCall_AndCannotExpandBeyondServer(t
 		"query_fields": true,
 	}, intersectTools)
 
-	_, err = intersectCli.CallTool(ctx, mcp.CallToolRequest{
-		Params: mcp.CallToolParams{Name: "query_channels"},
-	})
+	_, err = intersectCli.CallTool(ctx, &mcp.CallToolParams{Name: "query_channels"})
 	require.Error(t, err)
 	assert.Equal(t, int32(0), channelHits.Load())
 
-	_, err = intersectCli.CallTool(ctx, mcp.CallToolRequest{
-		Params: mcp.CallToolParams{Name: "query_members"},
-	})
+	_, err = intersectCli.CallTool(ctx, &mcp.CallToolParams{Name: "query_members"})
 	require.Error(t, err)
 	assert.Equal(t, int32(0), memberHits.Load())
 
-	_, err = intersectCli.CallTool(ctx, mcp.CallToolRequest{
-		Params: mcp.CallToolParams{
-			Name: "query_incidents",
-			Arguments: map[string]any{
-				"incident_ids": "inc-1",
-			},
+	_, err = intersectCli.CallTool(ctx, &mcp.CallToolParams{
+		Name: "query_incidents",
+		Arguments: map[string]any{
+			"incident_ids": "inc-1",
 		},
 	})
 	require.Error(t, err, "incidents was not in client's ?toolsets=fields,channels,users so it must be blocked")
@@ -872,8 +838,6 @@ func TestHTTPServer_Toolsets_EnforcedOnListAndCall_AndCannotExpandBeyondServer(t
 	disjointTools := listToolNames(t, disjointCli)
 	assert.Empty(t, disjointTools)
 
-	_, err = disjointCli.CallTool(ctx, mcp.CallToolRequest{
-		Params: mcp.CallToolParams{Name: "query_fields"},
-	})
+	_, err = disjointCli.CallTool(ctx, &mcp.CallToolParams{Name: "query_fields"})
 	require.Error(t, err)
 }

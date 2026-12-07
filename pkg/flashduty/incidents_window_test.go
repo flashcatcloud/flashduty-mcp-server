@@ -9,14 +9,14 @@ import (
 	"time"
 
 	flashduty "github.com/flashcatcloud/go-flashduty"
-	"github.com/mark3labs/mcp-go/mcp"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/flashcatcloud/flashduty-mcp-server/pkg/translations"
 )
 
 // newQueryIncidentsHarness spins up a fake /incident/list backend that records
 // the request body, and returns the wired query_incidents handler.
-func newQueryIncidentsHarness(t *testing.T, gotBody *map[string]any) (server *httptest.Server, handler func(context.Context, mcp.CallToolRequest) (*mcp.CallToolResult, error)) {
+func newQueryIncidentsHarness(t *testing.T, gotBody *map[string]any) (server *httptest.Server, handler func(context.Context, map[string]any) (*mcp.CallToolResult, error)) {
 	t.Helper()
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewDecoder(r.Body).Decode(gotBody)
@@ -61,22 +61,17 @@ func TestQueryIncidentsDefaultsWindowWhenOmitted(t *testing.T) {
 	defer ts.Close()
 
 	before := time.Now().Unix()
-	result, err := handler(context.Background(), mcp.CallToolRequest{
-		Params: mcp.CallToolParams{
-			Name: "query_incidents",
-			Arguments: map[string]any{
-				// Mirrors the real report: severity + progress, no time window.
-				"severity": "Critical",
-				"progress": "Triggered,Processing",
-			},
-		},
+	result, err := handler(context.Background(), map[string]any{
+		// Mirrors the real report: severity + progress, no time window.
+		"severity": "Critical",
+		"progress": "Triggered,Processing",
 	})
 	after := time.Now().Unix()
 	if err != nil {
 		t.Fatalf("handler returned error: %v", err)
 	}
 	if result.IsError {
-		txt, _ := mcp.AsTextContent(result.Content[0])
+		txt, _ := result.Content[0].(*mcp.TextContent)
 		t.Fatalf("expected success with defaulted window, got error: %s", txt.Text)
 	}
 
@@ -111,13 +106,8 @@ func TestQueryIncidentsOnlyUntilErrors(t *testing.T) {
 	defer ts.Close()
 
 	// only `until` provided, `since` omitted → helpful error, no backend call.
-	result, err := handler(context.Background(), mcp.CallToolRequest{
-		Params: mcp.CallToolParams{
-			Name: "query_incidents",
-			Arguments: map[string]any{
-				"until": "now",
-			},
-		},
+	result, err := handler(context.Background(), map[string]any{
+		"until": "now",
 	})
 	if err != nil {
 		t.Fatalf("handler returned error: %v", err)
@@ -140,20 +130,15 @@ func TestQueryIncidentsBareSinceDefaultsUntilToNow(t *testing.T) {
 	defer ts.Close()
 
 	before := time.Now().Unix()
-	result, err := handler(context.Background(), mcp.CallToolRequest{
-		Params: mcp.CallToolParams{
-			Name: "query_incidents",
-			Arguments: map[string]any{
-				"since": "7d",
-			},
-		},
+	result, err := handler(context.Background(), map[string]any{
+		"since": "7d",
 	})
 	after := time.Now().Unix()
 	if err != nil {
 		t.Fatalf("handler returned error: %v", err)
 	}
 	if result.IsError {
-		txt, _ := mcp.AsTextContent(result.Content[0])
+		txt, _ := result.Content[0].(*mcp.TextContent)
 		t.Fatalf("bare `since` should succeed, got error: %s", txt.Text)
 	}
 

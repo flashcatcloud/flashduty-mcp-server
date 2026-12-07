@@ -1,6 +1,9 @@
 package flashduty
 
-import "slices"
+import (
+	"maps"
+	"slices"
+)
 
 // Notification-template authoring reference data.
 //
@@ -49,13 +52,12 @@ var channelSizeLimits = map[string]int{
 }
 
 // channelEnumValues returns all valid notification channel identifiers, sorted.
-func channelEnumValues() []string {
-	channels := make([]string, 0, len(templateChannels))
-	for k := range templateChannels {
-		channels = append(channels, k)
+func channelEnum() []any {
+	enum := make([]any, 0, len(templateChannels))
+	for _, k := range slices.Sorted(maps.Keys(templateChannels)) {
+		enum = append(enum, k)
 	}
-	slices.Sort(channels)
-	return channels
+	return enum
 }
 
 // templateVariable describes a variable available in notification templates.
