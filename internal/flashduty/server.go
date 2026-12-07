@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/auth"
+	mcpskills "github.com/modelcontextprotocol/go-sdk/extensions/skills"
 	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/modelcontextprotocol/go-sdk/oauthex"
@@ -28,6 +29,7 @@ import (
 	"github.com/flashcatcloud/flashduty-mcp-server/pkg/toolsets"
 	"github.com/flashcatcloud/flashduty-mcp-server/pkg/trace"
 	"github.com/flashcatcloud/flashduty-mcp-server/pkg/translations"
+	"github.com/flashcatcloud/flashduty-mcp-server/skills"
 )
 
 type FlashdutyConfig struct {
@@ -105,12 +107,19 @@ func NewMCPServer(cfg FlashdutyConfig) (*mcp.Server, error) {
 		return nil, fmt.Errorf("failed to enable toolsets: %w", err)
 	}
 
+	// Advertise tools, resources and the Skills extension only; the SDK
+	// default would also claim logging.
+	caps := &mcp.ServerCapabilities{}
+	caps.AddExtension(mcpskills.ExtensionID, nil)
 	flashdutyServer := mcp.NewServer(&mcp.Implementation{Name: "flashduty-mcp-server", Version: cfg.Version}, &mcp.ServerOptions{
 		Instructions: cfg.Translator("SERVER_INSTRUCTIONS", serverInstructions),
-		// Advertise only tools; the SDK default would also claim logging.
-		Capabilities: &mcp.ServerCapabilities{},
+		Capabilities: caps,
 	})
 	tsg.RegisterAll(flashdutyServer)
+	// Skills are documentation, served whatever the toolsets and read-only mode.
+	if err := skills.Register(flashdutyServer); err != nil {
+		return nil, fmt.Errorf("failed to register skills: %w", err)
+	}
 	flashdutyServer.AddReceivingMiddleware(recoverPanics(logger), logRequests(logger), cancelWithRequest, withClientInfo, toolPolicy(tsg.ToolMetadataMap()))
 
 	return flashdutyServer, nil
