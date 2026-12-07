@@ -151,7 +151,7 @@ func CreateStatusIncident(getClient GetFlashdutyClientFn, t translations.Transla
 					"message":             {Type: "string", Description: "Initial update message describing the incident."},
 					"status":              {Type: "string", Description: "Initial incident status.", Enum: []any{"investigating", "identified", "monitoring", "resolved"}, Default: json.RawMessage(`"investigating"`)},
 					"affected_components": {Type: "string", Description: "Comma-separated component IDs with status. Format: id1:degraded,id2:partial_outage. Valid statuses: degraded, partial_outage, full_outage."},
-					"notify_subscribers":  {Type: "boolean", Description: "Whether to notify page subscribers.", Default: json.RawMessage("true")},
+					"notify_subscribers":  {Type: "boolean", Description: "Whether to notify page subscribers.", Default: json.RawMessage("false")},
 				},
 				Required: []string{"page_id", "title"},
 			},
