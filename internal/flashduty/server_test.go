@@ -841,3 +841,100 @@ func TestHTTPServer_Toolsets_EnforcedOnListAndCall_AndCannotExpandBeyondServer(t
 	_, err = disjointCli.CallTool(ctx, &mcp.CallToolParams{Name: "query_fields"})
 	require.Error(t, err)
 }
+
+// TestHTTPServer_GeneratedToolsetSelection covers the toolset names a
+// connection can select: the default stays the curated tools, a domain or a
+// product selects its generated tools, and read_only hides their write tools.
+func TestHTTPServer_GeneratedToolsetSelection(t *testing.T) {
+	t.Parallel()
+
+	var upstreamHits atomic.Int32
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		upstreamHits.Add(1)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"data":{"items":[]}}`)
+	}))
+	defer upstream.Close()
+
+	handler, err := newHTTPHandler(HTTPServerConfig{Version: "test", BaseURL: upstream.URL},
+		translations.NullTranslationHelper, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	require.NoError(t, err)
+	srv := httptest.NewServer(handler)
+	defer srv.Close()
+	list := func(query string) map[string]bool {
+		return listToolNames(t, newTestHTTPMCPClient(t, srv.URL+"/mcp"+query, map[string]string{"Authorization": "Bearer test-key"}))
+	}
+
+	curated := list("")
+	assert.Len(t, curated, 23)
+	assert.Equal(t, curated, list("?toolsets=core"))
+	assert.False(t, curated["incident_list"])
+
+	incidents := list("?toolsets=oncall-incidents")
+	assert.True(t, incidents["incident_list"])
+	assert.True(t, incidents["incident_ack"])
+	assert.False(t, incidents["query_incidents"])
+	assert.False(t, incidents["schedule_list"])
+
+	oncall := list("?toolsets=oncall")
+	assert.True(t, oncall["incident_list"])
+	assert.True(t, oncall["schedule_list"])
+	assert.False(t, oncall["rum_issue-list"])
+
+	both := list("?toolsets=core,oncall-incidents")
+	assert.True(t, both["query_incidents"])
+	assert.True(t, both["incident_list"])
+
+	assert.Greater(t, len(list("?toolsets=full")), 400)
+
+	// "all" keeps its meaning from before generated tools: the curated set,
+	// with a tools/list identical to the default's.
+	toolsList := func(query string) []byte {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		res, err := newTestHTTPMCPClient(t, srv.URL+"/mcp"+query, map[string]string{"Authorization": "Bearer test-key"}).ListTools(ctx, nil)
+		require.NoError(t, err)
+		b, err := json.Marshal(res)
+		require.NoError(t, err)
+		return b
+	}
+	assert.Equal(t, string(toolsList("")), string(toolsList("?toolsets=all")))
+
+	readOnly := list("?toolsets=oncall-incidents&read_only=true")
+	assert.True(t, readOnly["incident_list"])
+	assert.False(t, readOnly["incident_ack"])
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	roCli := newTestHTTPMCPClient(t, srv.URL+"/mcp?toolsets=oncall-incidents&read_only=true", map[string]string{"Authorization": "Bearer test-key"})
+	_, err = roCli.CallTool(ctx, &mcp.CallToolParams{Name: "incident_ack", Arguments: map[string]any{"incident_ids": []string{"x"}}})
+	require.Error(t, err)
+	defCli := newTestHTTPMCPClient(t, srv.URL+"/mcp", map[string]string{"Authorization": "Bearer test-key"})
+	_, err = defCli.CallTool(ctx, &mcp.CallToolParams{Name: "incident_list"})
+	require.Error(t, err, "generated tools are outside the default toolsets")
+	assert.Equal(t, int32(0), upstreamHits.Load())
+
+	res, err := roCli.CallTool(ctx, &mcp.CallToolParams{Name: "incident_list"})
+	require.NoError(t, err)
+	assert.False(t, res.IsError)
+	assert.Equal(t, int32(1), upstreamHits.Load())
+}
+
+// TestNewMCPServer_DefaultsToCuratedTools: a server configured without
+// toolsets (stdio without --toolsets) registers only the curated tools.
+func TestNewMCPServer_DefaultsToCuratedTools(t *testing.T) {
+	t.Parallel()
+	list := func(toolsets ...string) []byte {
+		s, err := NewMCPServer(FlashdutyConfig{Version: "test", APPKey: "k", EnabledToolsets: toolsets})
+		require.NoError(t, err)
+		res, err := connectInMemory(t, s).ListTools(context.Background(), nil)
+		require.NoError(t, err)
+		b, err := json.Marshal(res)
+		require.NoError(t, err)
+		return b
+	}
+	def := list()
+	assert.Equal(t, 23, strings.Count(string(def), `"inputSchema"`))
+	assert.Equal(t, string(def), string(list("all")), "--toolsets all selects the curated tools")
+	assert.Greater(t, strings.Count(string(list("full")), `"inputSchema"`), 400)
+}

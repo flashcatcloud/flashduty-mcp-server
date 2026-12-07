@@ -59,23 +59,7 @@ type FlashdutyConfig struct {
 
 // serverInstructions is the default text returned to clients in the
 // initialize response; see cfg.Translator for how it can be overridden.
-const serverInstructions = "This server provides a curated, task-oriented toolset for Flashduty; it intentionally does not mirror the full Flashduty Open API. For operations not covered by these tools, use the Flashduty CLI (https://github.com/flashcatcloud/flashduty-cli), which covers the open API 1:1 — agents with shell access can drive it directly."
-
-func toolsetRequested(requested []string, targetToolset string) bool {
-	for _, item := range requested {
-		trimmed := strings.TrimSpace(item)
-		if trimmed == "" {
-			continue
-		}
-		if trimmed == "all" {
-			return true
-		}
-		if targetToolset != "" && trimmed == targetToolset {
-			return true
-		}
-	}
-	return false
-}
+const serverInstructions = "This server provides Flashduty tools. By default it exposes a curated, task-oriented set (the core toolset). Every Flashduty Open API operation is also available as a tool named after its path (incident_list, alert-event_list, ...): the connection selects them with ?toolsets=, by domain (oncall-incidents, monitors-alert-rules, ...), by product (oncall, monitors, rum, ai-sre, platform), or full (every tool)."
 
 func NewMCPServer(cfg FlashdutyConfig) (*mcp.Server, error) {
 	cleanedToolsets := make([]string, 0, len(cfg.EnabledToolsets))
@@ -85,7 +69,7 @@ func NewMCPServer(cfg FlashdutyConfig) (*mcp.Server, error) {
 		}
 	}
 	if len(cleanedToolsets) == 0 {
-		cleanedToolsets = []string{"all"}
+		cleanedToolsets = flashduty.DefaultTools
 	}
 	cfg.EnabledToolsets = cleanedToolsets
 
@@ -100,7 +84,10 @@ func NewMCPServer(cfg FlashdutyConfig) (*mcp.Server, error) {
 	}
 
 	// Create default toolsets and enable configured server-level toolsets
-	tsg := flashduty.DefaultToolsetGroup(getClientFn, cfg.ReadOnly, cfg.Translator)
+	tsg, err := flashduty.DefaultToolsetGroup(getClientFn, cfg.ReadOnly, cfg.Translator)
+	if err != nil {
+		return nil, err
+	}
 	if err := tsg.EnableToolsets(cfg.EnabledToolsets); err != nil {
 		return nil, fmt.Errorf("failed to enable toolsets: %w", err)
 	}
@@ -111,43 +98,57 @@ func NewMCPServer(cfg FlashdutyConfig) (*mcp.Server, error) {
 		Capabilities: &mcp.ServerCapabilities{},
 	})
 	tsg.RegisterAll(flashdutyServer)
-	flashdutyServer.AddReceivingMiddleware(recoverPanics(logger), logRequests(logger), cancelWithRequest, withClientInfo, toolPolicy(tsg.ToolMetadataMap()))
+	flashdutyServer.AddReceivingMiddleware(recoverPanics(logger), logRequests(logger), cancelWithRequest, withClientInfo, toolPolicy(tsg))
 
 	return flashdutyServer, nil
 }
 
 // toolPolicy applies a request's ?read_only and ?toolsets to the tools the
 // server registered: tools/list leaves out the excluded tools, and tools/call
-// answers for them exactly as for a tool that does not exist.
-func toolPolicy(meta map[string]toolsets.ToolMetadata) mcp.Middleware {
-	allowed := func(ctx context.Context, name string) bool {
+// answers for them exactly as for a tool that does not exist. A request
+// without ?toolsets gets flashduty.DefaultTools.
+func toolPolicy(tsg *toolsets.ToolsetGroup) mcp.Middleware {
+	meta := tsg.ToolMetadataMap()
+	// allowed returns the filter for one request's configuration.
+	allowed := func(ctx context.Context) func(name string) bool {
 		reqCfg, ok := ConfigFromContext(ctx)
-		m, known := meta[name]
-		if !ok || !known {
-			return true
+		if !ok {
+			return func(string) bool { return true }
 		}
-		if reqCfg.ReadOnly && !m.ReadOnly {
-			return false
+		requested := reqCfg.EnabledToolsets
+		if len(requested) == 0 {
+			requested = flashduty.DefaultTools
 		}
-		return len(reqCfg.EnabledToolsets) == 0 || toolsetRequested(reqCfg.EnabledToolsets, m.Toolset)
+		selected, _ := tsg.Resolve(requested)
+		return func(name string) bool {
+			m, known := meta[name]
+			if !known {
+				return true
+			}
+			if reqCfg.ReadOnly && !m.ReadOnly {
+				return false
+			}
+			return selected[m.Toolset]
+		}
 	}
 	return func(next mcp.MethodHandler) mcp.MethodHandler {
 		return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
 			switch r := req.(type) {
 			case *mcp.CallToolRequest:
-				if r.Params != nil && !allowed(ctx, r.Params.Name) {
+				if r.Params != nil && !allowed(ctx)(r.Params.Name) {
 					return nil, &jsonrpc.Error{Code: jsonrpc.CodeInvalidParams, Message: fmt.Sprintf("unknown tool %q", r.Params.Name)}
 				}
 			case *mcp.ListToolsRequest:
 				res, err := next(ctx, method, req)
 				if list, ok := res.(*mcp.ListToolsResult); ok && err == nil {
-					visible := make([]*mcp.Tool, 0, len(list.Tools))
+					visible := allowed(ctx)
+					tools := make([]*mcp.Tool, 0, len(list.Tools))
 					for _, t := range list.Tools {
-						if allowed(ctx, t.Name) {
-							visible = append(visible, t)
+						if visible(t.Name) {
+							tools = append(tools, t)
 						}
 					}
-					list.Tools = visible
+					list.Tools = tools
 				}
 				return res, err
 			}
@@ -233,8 +234,14 @@ func logRequests(logger *slog.Logger) mcp.Middleware {
 				logger.Error("mcp error", slices.Concat(attrs, []any{"error", RedactAppKey(err.Error())})...)
 				return res, err
 			}
-			if call, ok := res.(*mcp.CallToolResult); ok {
-				attrs = append(attrs, "is_error", call.IsError)
+			switch r := res.(type) {
+			case *mcp.CallToolResult:
+				attrs = append(attrs, "is_error", r.IsError)
+			case *mcp.ListToolsResult:
+				// The list runs to megabytes with every toolset; its size says
+				// more than its first kilobytes would.
+				logger.Info("mcp response", slices.Concat(attrs, []any{"tools", len(r.Tools)})...)
+				return res, nil
 			}
 			logger.Info("mcp response", slices.Concat(attrs, []any{"result", toJSON(res)})...)
 			return res, nil
@@ -550,7 +557,7 @@ func newHTTPHandler(cfg HTTPServerConfig, translator translations.TranslationHel
 
 	enabledToolsets := cfg.EnabledToolsets
 	if len(enabledToolsets) == 0 {
-		enabledToolsets = []string{"all"}
+		enabledToolsets = []string{"full"}
 	}
 
 	mcpServer, err := NewMCPServer(FlashdutyConfig{

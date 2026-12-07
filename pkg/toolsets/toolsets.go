@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -37,25 +38,21 @@ type HandlerFunc func(ctx context.Context, args map[string]any) (*mcp.CallToolRe
 // ServerTool pairs a tool definition with its handler.
 type ServerTool struct {
 	Tool    *mcp.Tool
-	Handler HandlerFunc
+	Handler mcp.ToolHandler
 }
 
+// NewServerTool adapts a HandlerFunc. Arguments that are absent, null, or not
+// a JSON object decode to an empty map, so handlers report the missing
+// parameters.
 func NewServerTool(tool *mcp.Tool, handler HandlerFunc) ServerTool {
-	return ServerTool{Tool: tool, Handler: handler}
-}
-
-// register adds the tool to s. Arguments that are absent, null, or not a JSON
-// object decode to an empty map, so handlers report the missing parameters.
-func (st ServerTool) register(s *mcp.Server) {
-	h := st.Handler
-	s.AddTool(st.Tool, func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	return ServerTool{Tool: tool, Handler: func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		var args map[string]any
 		_ = json.Unmarshal(req.Params.Arguments, &args)
 		if args == nil {
 			args = map[string]any{}
 		}
-		return h(ctx, args)
-	})
+		return handler(ctx, args)
+	}}
 }
 
 // Toolset represents a collection of MCP functionality that can be enabled or disabled as a group.
@@ -73,13 +70,18 @@ func (t *Toolset) RegisterTools(s *mcp.Server) {
 		return
 	}
 	for _, tool := range t.readTools {
-		tool.register(s)
+		s.AddTool(tool.Tool, tool.Handler)
 	}
 	if !t.readOnly {
 		for _, tool := range t.writeTools {
-			tool.register(s)
+			s.AddTool(tool.Tool, tool.Handler)
 		}
 	}
+}
+
+// Tools returns the toolset's read tools, then its write tools.
+func (t *Toolset) Tools() []ServerTool {
+	return append(slices.Clone(t.readTools), t.writeTools...)
 }
 
 func (t *Toolset) SetReadOnly() {
@@ -111,17 +113,57 @@ func (t *Toolset) AddReadTools(tools ...ServerTool) *Toolset {
 }
 
 type ToolsetGroup struct {
-	Toolsets     map[string]*Toolset
+	Toolsets map[string]*Toolset
+	// Aliases are names that stand for several toolsets.
+	Aliases      map[string]*Alias
 	everythingOn bool
 	readOnly     bool
+}
+
+// Alias is a name that enables several toolsets at once.
+type Alias struct {
+	Name        string
+	Description string
+	Toolsets    []string
 }
 
 func NewToolsetGroup(readOnly bool) *ToolsetGroup {
 	return &ToolsetGroup{
 		Toolsets:     make(map[string]*Toolset),
+		Aliases:      make(map[string]*Alias),
 		everythingOn: false,
 		readOnly:     readOnly,
 	}
+}
+
+// AddAlias adds a name that stands for the given toolsets.
+func (tg *ToolsetGroup) AddAlias(a *Alias) {
+	tg.Aliases[a.Name] = a
+}
+
+// Resolve returns the toolsets that names select: a toolset name selects
+// itself, an alias its toolsets, and "full" every toolset. Names that select
+// nothing are returned in unknown.
+func (tg *ToolsetGroup) Resolve(names []string) (selected map[string]bool, unknown []string) {
+	selected = make(map[string]bool)
+	for _, rawName := range names {
+		name := strings.TrimSpace(rawName)
+		switch {
+		case name == "full":
+			for n := range tg.Toolsets {
+				selected[n] = true
+			}
+		case tg.Toolsets[name] != nil:
+			selected[name] = true
+		case tg.Aliases[name] != nil:
+			for _, n := range tg.Aliases[name].Toolsets {
+				selected[n] = true
+			}
+		default:
+			unknown = append(unknown, name)
+		}
+	}
+	return selected, unknown
 }
 
 func (tg *ToolsetGroup) AddToolset(ts *Toolset) {
@@ -154,30 +196,21 @@ func (tg *ToolsetGroup) IsEnabled(name string) bool {
 }
 
 func (tg *ToolsetGroup) EnableToolsets(names []string) error {
-	// Special case for "all"
-	for _, rawName := range names {
-		name := strings.TrimSpace(rawName)
-		if name == "" {
-			continue
-		}
-		if name == "all" {
-			tg.everythingOn = true
-			break
-		}
-		err := tg.EnableToolset(name)
-		if err != nil {
-			return err
+	var nonEmpty []string
+	for _, name := range names {
+		if name = strings.TrimSpace(name); name != "" {
+			nonEmpty = append(nonEmpty, name)
 		}
 	}
-	// Do this after to ensure all toolsets are enabled if "all" is present anywhere in list
-	if tg.everythingOn {
-		for name := range tg.Toolsets {
-			err := tg.EnableToolset(name)
-			if err != nil {
-				return err
-			}
-		}
-		return nil
+	selected, unknown := tg.Resolve(nonEmpty)
+	if len(unknown) > 0 {
+		return NewToolsetDoesNotExistError(unknown[0])
+	}
+	if slices.Contains(nonEmpty, "full") {
+		tg.everythingOn = true
+	}
+	for name := range selected {
+		tg.Toolsets[name].Enabled = true
 	}
 	return nil
 }

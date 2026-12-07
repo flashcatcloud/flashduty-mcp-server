@@ -1,6 +1,7 @@
 package timeutil
 
 import (
+	"encoding/json"
 	"math"
 	"testing"
 	"time"
@@ -37,6 +38,7 @@ func TestParse(t *testing.T) {
 		{name: "negative duration", input: "-5m", wantErr: true},
 		{name: "boundary 1000000000 rejected", input: "1000000000", wantErr: true},
 		{name: "boundary 1000000001 accepted", input: "1000000001", wantExact: 1000000001, exactMatch: true},
+		{name: "unix milliseconds", input: "1712000000123", wantExact: 1712000000, exactMatch: true},
 		{name: "future +24h", input: "+24h", wantApprox: now + int64(24*time.Hour/time.Second), approxMatch: true, tolerance: 2},
 		{name: "future +7d", input: "+7d", wantApprox: now + int64(7*24*time.Hour/time.Second), approxMatch: true, tolerance: 2},
 		{name: "past 7d", input: "7d", wantApprox: now - int64(7*24*time.Hour/time.Second), approxMatch: true, tolerance: 2},
@@ -72,5 +74,14 @@ func TestParse(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestParseAnyJSONNumber(t *testing.T) {
+	for in, want := range map[json.Number]int64{"1712000000": 1712000000, "1712000000123": 1712000000} {
+		got, err := ParseAny(in)
+		if err != nil || got != want {
+			t.Errorf("ParseAny(json.Number(%q)) = %d, %v; want %d", in, got, err, want)
+		}
 	}
 }

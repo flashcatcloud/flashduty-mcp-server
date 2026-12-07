@@ -5,7 +5,7 @@
 Flashduty MCP Server 是一个基于 [Model Context Protocol (MCP)](https://modelcontextprotocol.io/introduction) 的服务，提供与 Flashduty API 的无缝对接，帮助开发者和工具实现智能化的故障管理与自动化运维。
 
 > [!NOTE]
-> **刻意保持精简。**本服务只提供一小组面向任务的工具，而非 1:1 镜像全部 Flashduty 开放 API——庞大的工具清单会挤占模型上下文并降低工具选择准确率。如需完整覆盖全部开放 API，请使用 [Flashduty CLI](https://github.com/flashcatcloud/flashduty-cli)，具备 shell 能力的 AI Agent 可直接调用它。
+> **默认精简，按需完整。**默认只提供 `core` 工具集：一小组面向任务的工具，占用的模型上下文少。每个 Flashduty 开放 API 接口也都有对应的工具，可按领域（`oncall-incidents`）、按产品（`oncall`）或用 `full` 选择全部工具，见[工具集](#工具集)。
 
 ### 应用场景
 
@@ -163,7 +163,7 @@ Flashduty MCP Server 支持以下配置：
 ```
 
 - `headers.Authorization`：用于认证的 Flashduty APP Key，需添加 `Bearer ` 前缀；使用 OAuth 登录时省略
-- `toolsets=...`：启用指定的工具集，多个用逗号分隔
+- `toolsets=...`：启用指定的工具集，多个用逗号分隔（如 `core,oncall-schedules` 或 `oncall`）；不传时为 `core`
 - `read_only=true`：启用只读模式
 
 ### 本地服务配置
@@ -173,7 +173,7 @@ Flashduty MCP Server 支持以下配置：
 | 变量 | 说明 | 必填 | 默认值 |
 |---|---|---|---|
 | `FLASHDUTY_APP_KEY` | Flashduty APP Key | ✅ | - |
-| `FLASHDUTY_TOOLSETS` | 启用的工具集（逗号分隔） | ❌ | 全部 |
+| `FLASHDUTY_TOOLSETS` | 启用的工具集（逗号分隔）；HTTP 模式下是连接可通过 `?toolsets=` 选择的范围 | ❌ | stdio 为 `core`；HTTP 为全部 |
 | `FLASHDUTY_READ_ONLY` | 只读模式（`1` 或 `true`） | ❌ | `false` |
 | `FLASHDUTY_OUTPUT_FORMAT` | 输出格式（`json` 或 `toon`） | ❌ | `json` |
 | `FLASHDUTY_BASE_URL` | API 地址 | ❌ | `https://api.flashcat.cloud` |
@@ -276,50 +276,79 @@ export FLASHDUTY_MCP_TOOL_CREATE_INCIDENT_DESCRIPTION="自定义描述"
 
 ## 工具集
 
-默认启用全部工具集，也可使用 `all` 代表全部。
+连接通过 `?toolsets=`（HTTP）或 `--toolsets`（stdio）选择工具集，默认 `core`。除单个工具集外，以下名字一次选择多个工具集：`core`；`all`，与 `core` 相同（精选工具集曾是全部工具集，`all` 继续选择它们）；`full`，全部工具（450 个，tools/list 约 1.5MB，超过部分客户端 128 个工具的上限）；以及每个产品名。
 
-| 工具集 | 说明 | 工具数 |
-| --- | --- | --- |
-| `incidents` | 故障生命周期管理 | 6 |
-| `changes` | 变更记录查询 | 1 |
-| `status_page` | 状态页管理 | 4 |
-| `users` | 成员和团队查询 | 2 |
-| `channels` | 协作空间和分派策略 | 2 |
-| `fields` | 自定义字段定义 | 1 |
+- `core` 是手写的精选工具：面向任务，参数简单（逗号分隔的 ID、相对时间窗口）。
+- 其余工具集按领域收录生成的工具，每个开放 API 接口一个，名字取自接口路径（`/incident/list` → `incident_list`）。入参就是接口的请求体；时间窗口用 `since`/`until` 传（`24h`、`7d`、RFC3339、日期、Unix 秒或毫秒）；接口必填的时间窗口默认过去 24 小时，结果中的 `window` 说明实际发送的区间。列表结果带 `completeness`：返回条数、总数、下一页怎么取。单次结果上限 100KB。上传或下载文件的接口（multipart、CSV、NDJSON、压缩包）没有对应工具。
 
-**共计 16 个工具**
+<!-- BEGIN GENERATED TOOLSETS (go test ./pkg/flashduty -run TestToolDocs -update) -->
+| Name | Tools | Contents |
+|---|---|---|
+| `full` | 450 (220 read, 230 write) | Every toolset |
+| `core` | 23 (17 read, 6 write) | The curated tools, the default (the toolsets incidents, alerts, changes, status_page, users, channels, fields, templates) |
+| `all` | 23 (17 read, 6 write) | Same as core |
+| `ai-sre` | 56 (24 read, 32 write) | Every AI SRE Open API operation (the ai-sre-* toolsets) |
+| `monitors` | 46 (28 read, 18 write) | Every Monitors Open API operation (the monitors-* toolsets) |
+| `oncall` | 216 (89 read, 127 write) | Every On-call Open API operation (the oncall-* toolsets) |
+| `platform` | 28 (13 read, 15 write) | Every Platform Open API operation (the platform-* toolsets) |
+| `rum` | 81 (49 read, 32 write) | Every RUM Open API operation (the rum-* toolsets) |
+| `incidents` | 8 (4 read, 4 write) | Incident lifecycle management tools |
+| `alerts` | 1 (1 read, 0 write) | Alert query tools |
+| `changes` | 1 (1 read, 0 write) | Change record query tools |
+| `status_page` | 4 (2 read, 2 write) | Status page management tools |
+| `users` | 2 (2 read, 0 write) | Member and team query tools |
+| `channels` | 2 (2 read, 0 write) | Channel and escalation rule tools |
+| `fields` | 1 (1 read, 0 write) | Custom field definition query tools |
+| `templates` | 4 (4 read, 0 write) | Notification template management and validation tools |
+| `ai-sre-a2a-agents` | 7 (2 read, 5 write) | AI SRE/A2A agents Open API operations |
+| `ai-sre-artifacts` | 10 (4 read, 6 write) | AI SRE/Artifacts Open API operations |
+| `ai-sre-automations` | 13 (8 read, 5 write) | AI SRE/Automations Open API operations |
+| `ai-sre-knowledge` | 9 (4 read, 5 write) | AI SRE/Knowledge Open API operations |
+| `ai-sre-mcp-servers` | 7 (1 read, 6 write) | AI SRE/MCP servers Open API operations |
+| `ai-sre-runners` | 1 (1 read, 0 write) | AI SRE/Runners Open API operations |
+| `ai-sre-sessions` | 3 (2 read, 1 write) | AI SRE/Sessions Open API operations |
+| `ai-sre-skills` | 6 (2 read, 4 write) | AI SRE/Skills Open API operations |
+| `monitors-alert-rules` | 12 (6 read, 6 write) | Monitors/Alert rules Open API operations |
+| `monitors-dashboards` | 17 (12 read, 5 write) | Monitors/Dashboards Open API operations |
+| `monitors-data-sources` | 9 (6 read, 3 write) | Monitors/Data sources Open API operations |
+| `monitors-diagnostics` | 2 (2 read, 0 write) | Monitors/Diagnostics Open API operations |
+| `monitors-rule-folders` | 6 (2 read, 4 write) | Monitors/Rule folders Open API operations |
+| `oncall-alert-enrichment` | 24 (11 read, 13 write) | On-call/Alert enrichment Open API operations |
+| `oncall-alerts` | 11 (9 read, 2 write) | On-call/Alerts Open API operations |
+| `oncall-analytics` | 6 (6 read, 0 write) | On-call/Analytics Open API operations |
+| `oncall-calendars` | 8 (3 read, 5 write) | On-call/Calendars Open API operations |
+| `oncall-changes` | 4 (2 read, 2 write) | On-call/Changes Open API operations |
+| `oncall-channels` | 38 (11 read, 27 write) | On-call/Channels Open API operations |
+| `oncall-dedicated-integrations` | 8 (2 read, 6 write) | On-call/Dedicated integrations Open API operations |
+| `oncall-im-integrations` | 2 (2 read, 0 write) | On-call/IM integrations Open API operations |
+| `oncall-incidents` | 56 (17 read, 39 write) | On-call/Incidents Open API operations |
+| `oncall-integrations` | 13 (6 read, 7 write) | On-call/Integrations Open API operations |
+| `oncall-licenses` | 2 (2 read, 0 write) | On-call/Licenses Open API operations |
+| `oncall-notification-templates` | 6 (3 read, 3 write) | On-call/Notification templates Open API operations |
+| `oncall-schedules` | 9 (6 read, 3 write) | On-call/Schedules Open API operations |
+| `oncall-status-pages` | 29 (9 read, 20 write) | On-call/Status pages Open API operations |
+| `platform-account` | 1 (1 read, 0 write) | Platform/Account Open API operations |
+| `platform-audit-logs` | 2 (2 read, 0 write) | Platform/Audit logs Open API operations |
+| `platform-members` | 10 (3 read, 7 write) | Platform/Members Open API operations |
+| `platform-roles-permissions` | 10 (4 read, 6 write) | Platform/Roles & permissions Open API operations |
+| `platform-teams` | 5 (3 read, 2 write) | Platform/Teams Open API operations |
+| `rum-applications` | 12 (6 read, 6 write) | RUM/Applications Open API operations |
+| `rum-behavior-events` | 10 (5 read, 5 write) | RUM/Behavior events Open API operations |
+| `rum-dashboards` | 9 (5 read, 4 write) | RUM/Dashboards Open API operations |
+| `rum-data-query` | 1 (1 read, 0 write) | RUM/Data query Open API operations |
+| `rum-error-ingestion-rules` | 8 (2 read, 6 write) | RUM/Error ingestion rules Open API operations |
+| `rum-facets` | 2 (2 read, 0 write) | RUM/Facets Open API operations |
+| `rum-funnels` | 12 (9 read, 3 write) | RUM/Funnels Open API operations |
+| `rum-heatmaps` | 5 (5 read, 0 write) | RUM/Heatmaps Open API operations |
+| `rum-issue-preset-severity-rules` | 9 (2 read, 7 write) | RUM/Issue preset severity rules Open API operations |
+| `rum-issues` | 3 (2 read, 1 write) | RUM/Issues Open API operations |
+| `rum-resources` | 1 (1 read, 0 write) | RUM/Resources Open API operations |
+| `rum-session-replay` | 2 (2 read, 0 write) | RUM/Session replay Open API operations |
+| `rum-sourcemaps` | 2 (2 read, 0 write) | RUM/Sourcemaps Open API operations |
+| `rum-user-lookup` | 5 (5 read, 0 write) | RUM/User lookup Open API operations |
+<!-- END GENERATED TOOLSETS -->
 
----
-
-## 工具列表
-
-### `incidents` - 故障管理 (6)
-- `query_incidents` - 查询故障（含时间线、告警、响应人等完整信息）
-- `create_incident` - 创建故障
-- `update_incident` - 更新故障（标题、描述、严重程度、自定义字段）
-- `ack_incident` - 认领故障
-- `close_incident` - 关闭故障
-- `list_similar_incidents` - 查找相似历史故障
-
-### `changes` - 变更管理 (1)
-- `query_changes` - 查询变更记录
-
-### `status_page` - 状态页 (4)
-- `query_status_pages` - 查询状态页配置
-- `list_status_changes` - 查询状态页变更事件
-- `create_status_incident` - 创建状态页故障
-- `create_change_timeline` - 添加变更时间线
-
-### `users` - 成员管理 (2)
-- `query_members` - 查询成员
-- `query_teams` - 查询团队（含成员详情）
-
-### `channels` - 协作空间 (2)
-- `query_channels` - 查询协作空间（含团队、创建者名称等富化信息）
-- `query_escalation_rules` - 查询分派规则
-
-### `fields` - 字段管理 (1)
-- `query_fields` - 查询自定义字段定义
+按工具集列出的全部工具：[docs/tools.md](docs/tools.md)。
 
 ---
 

@@ -1,6 +1,7 @@
 package timeutil
 
 import (
+	"encoding/json"
 	"fmt"
 	"strconv"
 	"strings"
@@ -17,7 +18,8 @@ import (
 //   - Date: "2026-04-01" (parsed as local midnight)
 //   - Datetime: "2026-04-01 10:00:00" or "2026-04-01T10:00:00" (parsed as local time)
 //   - RFC3339 with timezone: "2026-04-01T10:00:00+08:00" / "...Z" (the format the SDK emits)
-//   - Unix timestamp: "1712000000" (passed through)
+//   - Unix timestamp: "1712000000" (passed through), or Unix milliseconds
+//     "1712000000000" (13 or more digits, converted to seconds)
 func Parse(s string) (int64, error) {
 	s = strings.TrimSpace(s)
 	if s == "" || s == "now" {
@@ -65,14 +67,22 @@ func Parse(s string) (int64, error) {
 	}
 
 	if ts, err := strconv.ParseInt(s, 10, 64); err == nil && ts > 1000000000 {
+		if ts >= minUnixMillis {
+			return ts / 1000, nil
+		}
 		return ts, nil
 	}
 
-	return 0, fmt.Errorf("unable to parse time %q: expected duration (24h), RFC3339 (2006-01-02T15:04:05Z07:00), date (2006-01-02), datetime (2006-01-02 15:04:05), or unix timestamp", s)
+	return 0, fmt.Errorf("unable to parse time %q: expected duration (24h), RFC3339 (2006-01-02T15:04:05Z07:00), date (2006-01-02), datetime (2006-01-02 15:04:05), or unix timestamp (seconds or milliseconds)", s)
 }
 
+// minUnixMillis is the smallest 13-digit number. A Unix timestamp that long is
+// in milliseconds: in seconds it would lie after the year 33000.
+const minUnixMillis = 1_000_000_000_000
+
 // ParseAny accepts the same string formats as Parse, plus raw numeric unix
-// seconds (any of float64, int, int64). Empty string and nil return 0 with
+// seconds (any of float64, int, int64) and a json.Number, which is parsed as
+// its digits. Empty string and nil return 0 with
 // no error so callers can distinguish "not provided" from a parse failure.
 //
 // This exists because MCP arguments arrive as map[string]any: LLM-friendly
@@ -88,6 +98,8 @@ func ParseAny(v any) (int64, error) {
 			return 0, nil
 		}
 		return Parse(x)
+	case json.Number:
+		return Parse(x.String())
 	case float64:
 		return int64(x), nil
 	case int:

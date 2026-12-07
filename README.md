@@ -5,7 +5,7 @@ English | [中文](README_zh.md)
 The Flashduty MCP Server is a [Model Context Protocol (MCP)](https://modelcontextprotocol.io/introduction) server that provides seamless integration with Flashduty APIs, enabling advanced incident management and automation capabilities for developers and tools.
 
 > [!NOTE]
-> **Curated by design.** This server exposes a small, task-oriented toolset rather than mirroring the full Flashduty Open API — large 1:1 tool catalogs bloat model context and degrade tool selection. For 1:1 coverage of every open API operation, use the [Flashduty CLI](https://github.com/flashcatcloud/flashduty-cli); AI agents with shell access can drive it directly.
+> **Curated by default, complete on request.** Out of the box the server exposes the `core` toolset: a small set of task-oriented tools, which keeps model context small. Every Flashduty Open API operation is also available as a tool; select the ones you need by domain (`oncall-incidents`), by product (`oncall`), or `full` for every tool — see [Available Toolsets](#available-toolsets).
 
 ### Use Cases
 
@@ -174,7 +174,7 @@ Here is an example of configuring the remote service, specifying toolsets and re
 ```
 
 - `headers.Authorization`: Your Flashduty APP key for authentication, prefixed with `Bearer `. Omit it when the host signs in with OAuth.
-- `toolsets=...`: Use a comma-separated list to specify the toolsets to enable (e.g., `incidents,users,channels`).
+- `toolsets=...`: Use a comma-separated list to specify the toolsets to enable (e.g., `core,oncall-schedules` or `oncall`). Without it the connection gets `core`.
 - `read_only=true`: Enables read-only mode.
 
 ### Local Server Configuration
@@ -188,7 +188,7 @@ This is the most common method for local configuration, especially in a Docker e
 | Variable | Description | Required | Default |
 |---|---|---|---|
 | `FLASHDUTY_APP_KEY` | Flashduty APP key | ✅ | - |
-| `FLASHDUTY_TOOLSETS` | Toolsets to enable (comma-separated) | ❌ | All toolsets |
+| `FLASHDUTY_TOOLSETS` | Toolsets to enable (comma-separated). In HTTP mode, the toolsets a connection may select with `?toolsets=` | ❌ | `core` (stdio); every toolset (HTTP) |
 | `FLASHDUTY_READ_ONLY` | Restrict to read-only operations (`1` or `true`) | ❌ | `false` |
 | `FLASHDUTY_OUTPUT_FORMAT` | Output format for tool results (`json` or `toon`) | ❌ | `json` |
 | `FLASHDUTY_BASE_URL` | Flashduty API base URL | ❌ | `https://api.flashcat.cloud` |
@@ -295,50 +295,79 @@ The server provides structured logging and built-in security features:
 
 ## Available Toolsets
 
-The following toolsets are available (all are on by default). You can also use `all` to enable all toolsets.
+A connection selects toolsets with `?toolsets=` (HTTP) or `--toolsets` (stdio); the default is `core`. Besides single toolsets, these names select several at once: `core`; `all`, the same tools as `core` (it named every toolset when the curated ones were the only toolsets, and keeps selecting them); `full`, every tool (450 tools, a 1.5MB tools/list, over the 128-tool limit some clients enforce); and one name per product.
 
-| Toolset        | Description                                      | Tools |
-| -------------- | ------------------------------------------------ | ----- |
-| `incidents`    | Incident lifecycle management                    | 6     |
-| `changes`      | Change record query                              | 1     |
-| `status_page`  | Status page management                           | 4     |
-| `users`        | Member and team query                            | 2     |
-| `channels`     | Channels and escalation rules                    | 2     |
-| `fields`       | Custom field definitions                         | 1     |
+- `core` holds the curated tools: task-oriented, with simple arguments (comma-separated IDs, relative time windows).
+- Every other toolset holds one generated tool per Flashduty Open API operation in a domain, named after the operation's path (`/incident/list` → `incident_list`). Its input schema is the operation's request body; a time window is given as `since`/`until` (`24h`, `7d`, RFC3339, a date, or Unix seconds/milliseconds); a window the operation requires defaults to the past 24h, and the result reports the `window` sent. A list result carries `completeness`: how many items came back, the total, and how to fetch the next page. Results are capped at 100KB. Operations that upload or download files (multipart, CSV, NDJSON, archives) have no tool.
 
-**Total: 16 tools**
+<!-- BEGIN GENERATED TOOLSETS (go test ./pkg/flashduty -run TestToolDocs -update) -->
+| Name | Tools | Contents |
+|---|---|---|
+| `full` | 450 (220 read, 230 write) | Every toolset |
+| `core` | 23 (17 read, 6 write) | The curated tools, the default (the toolsets incidents, alerts, changes, status_page, users, channels, fields, templates) |
+| `all` | 23 (17 read, 6 write) | Same as core |
+| `ai-sre` | 56 (24 read, 32 write) | Every AI SRE Open API operation (the ai-sre-* toolsets) |
+| `monitors` | 46 (28 read, 18 write) | Every Monitors Open API operation (the monitors-* toolsets) |
+| `oncall` | 216 (89 read, 127 write) | Every On-call Open API operation (the oncall-* toolsets) |
+| `platform` | 28 (13 read, 15 write) | Every Platform Open API operation (the platform-* toolsets) |
+| `rum` | 81 (49 read, 32 write) | Every RUM Open API operation (the rum-* toolsets) |
+| `incidents` | 8 (4 read, 4 write) | Incident lifecycle management tools |
+| `alerts` | 1 (1 read, 0 write) | Alert query tools |
+| `changes` | 1 (1 read, 0 write) | Change record query tools |
+| `status_page` | 4 (2 read, 2 write) | Status page management tools |
+| `users` | 2 (2 read, 0 write) | Member and team query tools |
+| `channels` | 2 (2 read, 0 write) | Channel and escalation rule tools |
+| `fields` | 1 (1 read, 0 write) | Custom field definition query tools |
+| `templates` | 4 (4 read, 0 write) | Notification template management and validation tools |
+| `ai-sre-a2a-agents` | 7 (2 read, 5 write) | AI SRE/A2A agents Open API operations |
+| `ai-sre-artifacts` | 10 (4 read, 6 write) | AI SRE/Artifacts Open API operations |
+| `ai-sre-automations` | 13 (8 read, 5 write) | AI SRE/Automations Open API operations |
+| `ai-sre-knowledge` | 9 (4 read, 5 write) | AI SRE/Knowledge Open API operations |
+| `ai-sre-mcp-servers` | 7 (1 read, 6 write) | AI SRE/MCP servers Open API operations |
+| `ai-sre-runners` | 1 (1 read, 0 write) | AI SRE/Runners Open API operations |
+| `ai-sre-sessions` | 3 (2 read, 1 write) | AI SRE/Sessions Open API operations |
+| `ai-sre-skills` | 6 (2 read, 4 write) | AI SRE/Skills Open API operations |
+| `monitors-alert-rules` | 12 (6 read, 6 write) | Monitors/Alert rules Open API operations |
+| `monitors-dashboards` | 17 (12 read, 5 write) | Monitors/Dashboards Open API operations |
+| `monitors-data-sources` | 9 (6 read, 3 write) | Monitors/Data sources Open API operations |
+| `monitors-diagnostics` | 2 (2 read, 0 write) | Monitors/Diagnostics Open API operations |
+| `monitors-rule-folders` | 6 (2 read, 4 write) | Monitors/Rule folders Open API operations |
+| `oncall-alert-enrichment` | 24 (11 read, 13 write) | On-call/Alert enrichment Open API operations |
+| `oncall-alerts` | 11 (9 read, 2 write) | On-call/Alerts Open API operations |
+| `oncall-analytics` | 6 (6 read, 0 write) | On-call/Analytics Open API operations |
+| `oncall-calendars` | 8 (3 read, 5 write) | On-call/Calendars Open API operations |
+| `oncall-changes` | 4 (2 read, 2 write) | On-call/Changes Open API operations |
+| `oncall-channels` | 38 (11 read, 27 write) | On-call/Channels Open API operations |
+| `oncall-dedicated-integrations` | 8 (2 read, 6 write) | On-call/Dedicated integrations Open API operations |
+| `oncall-im-integrations` | 2 (2 read, 0 write) | On-call/IM integrations Open API operations |
+| `oncall-incidents` | 56 (17 read, 39 write) | On-call/Incidents Open API operations |
+| `oncall-integrations` | 13 (6 read, 7 write) | On-call/Integrations Open API operations |
+| `oncall-licenses` | 2 (2 read, 0 write) | On-call/Licenses Open API operations |
+| `oncall-notification-templates` | 6 (3 read, 3 write) | On-call/Notification templates Open API operations |
+| `oncall-schedules` | 9 (6 read, 3 write) | On-call/Schedules Open API operations |
+| `oncall-status-pages` | 29 (9 read, 20 write) | On-call/Status pages Open API operations |
+| `platform-account` | 1 (1 read, 0 write) | Platform/Account Open API operations |
+| `platform-audit-logs` | 2 (2 read, 0 write) | Platform/Audit logs Open API operations |
+| `platform-members` | 10 (3 read, 7 write) | Platform/Members Open API operations |
+| `platform-roles-permissions` | 10 (4 read, 6 write) | Platform/Roles & permissions Open API operations |
+| `platform-teams` | 5 (3 read, 2 write) | Platform/Teams Open API operations |
+| `rum-applications` | 12 (6 read, 6 write) | RUM/Applications Open API operations |
+| `rum-behavior-events` | 10 (5 read, 5 write) | RUM/Behavior events Open API operations |
+| `rum-dashboards` | 9 (5 read, 4 write) | RUM/Dashboards Open API operations |
+| `rum-data-query` | 1 (1 read, 0 write) | RUM/Data query Open API operations |
+| `rum-error-ingestion-rules` | 8 (2 read, 6 write) | RUM/Error ingestion rules Open API operations |
+| `rum-facets` | 2 (2 read, 0 write) | RUM/Facets Open API operations |
+| `rum-funnels` | 12 (9 read, 3 write) | RUM/Funnels Open API operations |
+| `rum-heatmaps` | 5 (5 read, 0 write) | RUM/Heatmaps Open API operations |
+| `rum-issue-preset-severity-rules` | 9 (2 read, 7 write) | RUM/Issue preset severity rules Open API operations |
+| `rum-issues` | 3 (2 read, 1 write) | RUM/Issues Open API operations |
+| `rum-resources` | 1 (1 read, 0 write) | RUM/Resources Open API operations |
+| `rum-session-replay` | 2 (2 read, 0 write) | RUM/Session replay Open API operations |
+| `rum-sourcemaps` | 2 (2 read, 0 write) | RUM/Sourcemaps Open API operations |
+| `rum-user-lookup` | 5 (5 read, 0 write) | RUM/User lookup Open API operations |
+<!-- END GENERATED TOOLSETS -->
 
----
-
-## Tools
-
-### `incidents` - Incident Lifecycle Management (6 tools)
-- `query_incidents` - Query incidents with enriched data (timeline, alerts, responders)
-- `create_incident` - Create a new incident
-- `update_incident` - Update incident (title, description, severity, custom_fields)
-- `ack_incident` - Acknowledge incidents
-- `close_incident` - Close (resolve) incidents
-- `list_similar_incidents` - Find similar historical incidents
-
-### `changes` - Change Record Query (1 tool)
-- `query_changes` - Query change records with filters
-
-### `status_page` - Status Page Management (4 tools)
-- `query_status_pages` - Query status pages with full configuration
-- `list_status_changes` - List change events on status page
-- `create_status_incident` - Create incident on status page
-- `create_change_timeline` - Add timeline update to status change
-
-### `users` - Member and Team Query (2 tools)
-- `query_members` - Query members with optional filters
-- `query_teams` - Query teams with member details
-
-### `channels` - Channels and Escalation Rules (2 tools)
-- `query_channels` - Query channels with enriched data (team and creator names)
-- `query_escalation_rules` - Query escalation rules for a channel
-
-### `fields` - Custom Field Definitions (1 tool)
-- `query_fields` - Query custom field definitions
+Every tool, by toolset: [docs/tools.md](docs/tools.md).
 
 ---
 
