@@ -17,7 +17,7 @@ import (
 	"go.yaml.in/yaml/v3"
 )
 
-//go:generate go run ../internal/skillgen flashduty-tools
+//go:generate go run ../internal/skillgen
 
 //go:embed flashduty-*
 var files embed.FS
@@ -33,7 +33,7 @@ func Register(server *mcp.Server) error {
 	}
 	entries := make([]*mcpskills.Skill, 0, len(dirs))
 	for _, dir := range dirs {
-		entry, err := register(server, dir.Name())
+		entry, err := addSkill(server, dir.Name())
 		if err != nil {
 			return fmt.Errorf("skill %s: %w", dir.Name(), err)
 		}
@@ -42,9 +42,9 @@ func Register(server *mcp.Server) error {
 	return mcpskills.Add(server, entries, &mcpskills.ServerOptions{Limits: mcpskills.BaselineLimits()})
 }
 
-// register adds the files of one skill directory as resources and returns its
+// addSkill adds the files of one skill directory as resources and returns its
 // catalog entry.
-func register(server *mcp.Server, name string) (*mcpskills.Skill, error) {
+func addSkill(server *mcp.Server, name string) (*mcpskills.Skill, error) {
 	skillMD, err := files.ReadFile(name + "/SKILL.md")
 	if err != nil {
 		return nil, err
