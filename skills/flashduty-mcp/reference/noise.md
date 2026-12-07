@@ -1,9 +1,10 @@
----
-name: flashduty-alert-noise
-description: Analyze alert noise in a Flashduty channel - incident and alert volume over time, the checks and resources that fire most, after-hours interruptions, acknowledgement and auto-close rates, and the channel's existing grouping, flapping, silence and inhibit settings. Use when the user asks why a channel is noisy, which alerts to tune or silence, for alert or incident statistics of a team or service, or how much noise reduction is happening.
----
-
 # Flashduty alert noise analysis
+
+Prereq: `SKILL.md` read.
+
+## Route here when
+
+"降噪 / 告警太多 / 噪音 / 静默 / 抑制 / 告警统计 / 故障统计 / noisy channel / alert noise / which alerts to tune or silence / alert or incident statistics / noise reduction" → this card. It measures incident and alert volume over time, the checks and resources that fire most, after-hours interruptions, acknowledgement and auto-close rates, and the channel's existing grouping, flapping, silence and inhibit settings. One incident's investigation is `reference/incident.md`; creating or changing silence and inhibit rules is `reference/toolsets/oncall-channels.md`.
 
 Needs the `oncall-analytics` toolset (the `insight_*` tools) and, for rule lists, `oncall-channels`; enable them with `core`, e.g. `?toolsets=core,oncall-analytics,oncall-channels`.
 Everything below only reads.

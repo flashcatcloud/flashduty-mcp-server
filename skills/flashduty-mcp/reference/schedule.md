@@ -1,9 +1,10 @@
----
-name: flashduty-on-call
-description: Find out who is on call in Flashduty and who an incident will page - the escalation rules of a channel (layers, wait times, people, teams, schedules), the current and next shift of a schedule, and a member's own shifts. Use when the user asks who is on call, who gets paged for a service or channel, when someone's next shift is, or how escalation is set up.
----
-
 # Flashduty on-call and escalation
+
+Prereq: `SKILL.md` read.
+
+## Route here when
+
+"值班 / 排班 / 谁在值班 / 下一班 / 分派策略 / 升级规则 / 通知谁 / on-call / who is on call / who gets paged / next shift / escalation / rotation" → this card. It reads a channel's escalation rules (layers, wait times, people, teams, schedules), the current and next shift of a schedule, and a member's own shifts. Changing schedules or escalation rules: `reference/toolsets/oncall-schedules.md`, `reference/toolsets/oncall-channels.md`.
 
 Channel and escalation lookups are in the default `core` toolset.
 Schedule shifts need the `oncall-schedules` toolset (`?toolsets=core,oncall-schedules` on the remote server, `--toolsets core,oncall-schedules` locally).

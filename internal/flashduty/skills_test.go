@@ -19,10 +19,11 @@ import (
 	"github.com/flashcatcloud/flashduty-mcp-server/pkg/translations"
 )
 
-// TestSkills_ServedOverMCP lists, gets and reads every skill over the stdio
-// server and the stateless HTTP server, checks each file against the digest
-// and size the catalog publishes, and checks that the catalog holds exactly
-// the files of the repository's skills directory.
+// TestSkills_ServedOverMCP lists, gets and reads the skill over the stdio
+// server and the stateless HTTP server, checks that the catalog holds exactly
+// one skill, flashduty-mcp, checks each file against the digest and size the
+// catalog publishes, and checks that the catalog holds exactly the files of
+// the repository's skills directory.
 func TestSkills_ServedOverMCP(t *testing.T) {
 	t.Parallel()
 
@@ -76,8 +77,10 @@ func TestSkills_ServedOverMCP(t *testing.T) {
 			require.Contains(t, session.InitializeResult().Capabilities.Extensions, mcpskills.ExtensionID)
 
 			got := map[string][]byte{}
+			var listedURIs []string
 			for listed, err := range mcpskills.List(ctx, session, nil, nil) {
 				require.NoError(t, err)
+				listedURIs = append(listedURIs, listed.URI)
 				res, err := mcpskills.Get(ctx, session, &mcpskills.GetSkillParams{URI: listed.URI})
 				require.NoError(t, err)
 				manifest, static := res.Skill.Resources.List()
@@ -94,6 +97,7 @@ func TestSkills_ServedOverMCP(t *testing.T) {
 					got[r.URI] = content
 				}
 			}
+			require.Equal(t, []string{"skill://flashduty-mcp/SKILL.md"}, listedURIs)
 			require.Equal(t, want, got)
 		})
 	}

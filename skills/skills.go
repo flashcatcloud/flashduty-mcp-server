@@ -1,6 +1,6 @@
-// Package skills holds the Flashduty agent skills, one directory per skill
-// with a SKILL.md and optional references. The directory is used as-is by
-// skills installers and served over MCP by Register.
+// Package skills holds the flashduty-mcp agent skill: a SKILL.md router and
+// its reference cards. The directory is used as-is by skills installers and
+// served over MCP by Register.
 package skills
 
 import (
@@ -19,39 +19,24 @@ import (
 
 //go:generate go run ../internal/skillgen
 
-//go:embed flashduty-*
+// name is the skill's directory and the name in its frontmatter.
+const name = "flashduty-mcp"
+
+//go:embed flashduty-mcp
 var files embed.FS
 
-// Register serves every skill through the MCP Skills extension: an entry per
-// skill for skills/list and skills/get, and each of its files as a
-// skill://<name>/<path> resource. The server must advertise
+// Register serves the skill through the MCP Skills extension: a catalog entry
+// for skills/list and skills/get, and each of its files as a
+// skill://flashduty-mcp/<path> resource. The server must advertise
 // mcpskills.ExtensionID in its capabilities.
 func Register(server *mcp.Server) error {
-	dirs, err := fs.ReadDir(files, ".")
+	skillMD, err := files.ReadFile(name + "/SKILL.md")
 	if err != nil {
 		return err
 	}
-	entries := make([]*mcpskills.Skill, 0, len(dirs))
-	for _, dir := range dirs {
-		entry, err := addSkill(server, dir.Name())
-		if err != nil {
-			return fmt.Errorf("skill %s: %w", dir.Name(), err)
-		}
-		entries = append(entries, entry)
-	}
-	return mcpskills.Add(server, entries, &mcpskills.ServerOptions{Limits: mcpskills.BaselineLimits()})
-}
-
-// addSkill adds the files of one skill directory as resources and returns its
-// catalog entry.
-func addSkill(server *mcp.Server, name string) (*mcpskills.Skill, error) {
-	skillMD, err := files.ReadFile(name + "/SKILL.md")
-	if err != nil {
-		return nil, err
-	}
 	frontmatter, err := parseFrontmatter(skillMD)
 	if err != nil {
-		return nil, err
+		return fmt.Errorf("skill %s: %w", name, err)
 	}
 	entry := &mcpskills.Skill{URI: "skill://" + name + "/SKILL.md", Frontmatter: frontmatter}
 	var manifest []*mcpskills.Resource
@@ -76,10 +61,10 @@ func addSkill(server *mcp.Server, name string) (*mcpskills.Skill, error) {
 		return nil
 	})
 	if err != nil {
-		return nil, err
+		return fmt.Errorf("skill %s: %w", name, err)
 	}
 	entry.Resources = mcpskills.StaticResources(manifest...)
-	return entry, nil
+	return mcpskills.Add(server, []*mcpskills.Skill{entry}, &mcpskills.ServerOptions{Limits: mcpskills.BaselineLimits()})
 }
 
 // parseFrontmatter decodes the YAML block between the leading "---" lines of

@@ -1,9 +1,10 @@
----
-name: flashduty-status-page
-description: Communicate an outage or maintenance on a Flashduty status page - find the page and its components, check what is already posted, open a status incident with affected components, post timeline updates, and resolve it with components back to operational. Use when the user asks to update the status page, tell customers about an outage, post or resolve a public incident, or announce maintenance.
----
-
 # Flashduty status page communication
+
+Prereq: `SKILL.md` read.
+
+## Route here when
+
+"状态页 / 公开事件 / 对外通告 / 维护通知 / status page / tell customers about an outage / post or resolve a public incident / announce maintenance" → this card. It finds the page and its components, checks what is already posted, opens a status incident with affected components, posts timeline updates, and resolves it. The internal incident behind the outage is `reference/incident.md`.
 
 The tools below are in the default `core` toolset. Templates and history need the `oncall-status-pages` toolset.
 Posting is public and can email subscribers: show the user the exact title, message, components and statuses, and post only after they confirm.
