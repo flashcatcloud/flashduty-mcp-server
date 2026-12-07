@@ -4,3 +4,5 @@ pkg/flashduty/testdata/*.golden text eol=lf
 README.md text eol=lf
 README_zh.md text eol=lf
 docs/tools.md text eol=lf
+# Skills are served byte-for-byte with published SHA-256 digests.
+skills/** text eol=lf

@@ -1,16 +1,17 @@
 module github.com/flashcatcloud/flashduty-mcp-server
 
-go 1.25.5
+go 1.26.0
 
 require (
 	github.com/bluele/gcache v0.0.2
 	github.com/flashcatcloud/go-flashduty v0.22.3-0.20261207113946-3ae280b993b7
 	github.com/google/jsonschema-go v0.4.3
-	github.com/modelcontextprotocol/go-sdk v1.9.0
+	github.com/modelcontextprotocol/go-sdk v1.9.1-0.20261204162938-e3114cbc2913
 	github.com/spf13/cobra v1.10.2
 	github.com/spf13/viper v1.20.1
 	github.com/stretchr/testify v1.11.1
 	github.com/toon-format/toon-go v0.0.0-20251202084852-7ca0e27c4e8c
+	go.yaml.in/yaml/v3 v3.0.6
 )
 
 require (

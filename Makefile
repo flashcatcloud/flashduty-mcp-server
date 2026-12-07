@@ -34,7 +34,7 @@ run: build ## Build and run the server
 # ============================================================================
 
 # Directories to format (excludes openspec which contains reference code)
-FMT_DIRS := cmd pkg internal e2e
+FMT_DIRS := cmd pkg internal e2e skills
 
 .PHONY: fmt
 fmt: $(GCI) ## Format Go source code and sort imports

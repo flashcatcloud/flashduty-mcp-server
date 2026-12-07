@@ -352,6 +352,26 @@ export FLASHDUTY_MCP_TOOL_CREATE_INCIDENT_DESCRIPTION="自定义描述"
 
 ---
 
+## Skills
+
+`skills/` 目录是常见故障处理任务的 agent skill，每个写明要调用的工具、关键参数和要开启的工具集。
+
+| Skill | 用途 |
+| ----- | ---- |
+| `flashduty-incident-triage` | 定位故障，查看时间线、告警、之前的变更和相似历史故障 |
+| `flashduty-on-call` | 谁在值班、故障会通知谁：分派策略和排班 |
+| `flashduty-alert-noise` | 协作空间的告警与故障量、最吵的检查项和资源、已有的静默/抑制规则 |
+| `flashduty-status-page` | 在状态页发布和更新事件 |
+| `flashduty-post-incident-review` | 收集故障复盘所需的数据 |
+| `flashduty-tools` | 所有工具集及其中的工具（由 `go generate ./skills` 生成） |
+
+两种获取方式：
+
+- **通过 MCP**：服务端实现了 MCP Skills 扩展（`io.modelcontextprotocol/skills`），支持该扩展的客户端通过 `skills/list` 自动发现，无需额外配置。远程和本地服务都提供，与开启的工具集无关。
+- **作为文件**：运行 `npx skills add flashcatcloud/flashduty-mcp-server`，或把 `skills/flashduty-*` 目录复制到 `.claude/skills/`（Claude Code）或 `.agents/skills/`（Cursor、Codex、Gemini CLI、Copilot）。skill 调用的是本服务的工具，仍需配置 MCP 服务。
+
+---
+
 ## 作为库使用
 
 本项目导出的 Go API 目前处于不稳定状态，可能会有 breaking changes。如有稳定 API 需求，欢迎提 Issue。
