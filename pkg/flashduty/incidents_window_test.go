@@ -152,3 +152,32 @@ func TestQueryIncidentsBareSinceDefaultsUntilToNow(t *testing.T) {
 		t.Errorf("start_time = %d, want ~now-7d (%d)", start, wantStart)
 	}
 }
+
+// TestQueryIncidentsMillisDigits checks that since/until given as Unix
+// milliseconds in digit strings are sent as seconds.
+func TestQueryIncidentsMillisDigits(t *testing.T) {
+	t.Parallel()
+
+	var gotBody map[string]any
+	ts, handler := newQueryIncidentsHarness(t, &gotBody)
+	defer ts.Close()
+
+	since, until := int64(1796716857), int64(1796720457)
+	result, err := handler(context.Background(), map[string]any{
+		"since": "1796716857724",
+		"until": "1796720457724",
+	})
+	if err != nil {
+		t.Fatalf("handler returned error: %v", err)
+	}
+	if result.IsError {
+		txt, _ := result.Content[0].(*mcp.TextContent)
+		t.Fatalf("expected success, got error: %s", txt.Text)
+	}
+	if got := bodyInt(t, gotBody, "start_time"); got != since {
+		t.Errorf("start_time = %d, want %d", got, since)
+	}
+	if got := bodyInt(t, gotBody, "end_time"); got != until {
+		t.Errorf("end_time = %d, want %d", got, until)
+	}
+}

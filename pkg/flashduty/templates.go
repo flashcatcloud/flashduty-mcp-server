@@ -94,7 +94,7 @@ func templateCodeForChannel(item *flashduty.TemplateItem, fieldName string) stri
 
 // --- Tool 2: validate_template ---
 
-const validateTemplateDescription = `Validate a notification template by parsing it and rendering with incident data. Returns the rendered preview, validation status, and size information. Supports both mock data (default) and real incident preview via incident_id.`
+const validateTemplateDescription = `Validate a notification template by parsing it and rendering with incident data. Returns the rendered preview, validation status, and size information. Supports both mock data (default) and real incident preview via incident.`
 
 // ValidateTemplate creates a tool to validate and preview a template.
 func ValidateTemplate(getClient GetFlashdutyClientFn, t translations.TranslationHelperFunc) (*mcp.Tool, toolsets.HandlerFunc) {
@@ -110,7 +110,7 @@ func ValidateTemplate(getClient GetFlashdutyClientFn, t translations.Translation
 				Properties: map[string]*jsonschema.Schema{
 					"channel":       {Type: "string", Description: "The notification channel this template is for.", Enum: channelEnum()},
 					"template_code": {Type: "string", Description: "The Go template code to validate and preview."},
-					"incident_id":   {Type: "string", Description: "Optional incident ID for real data preview. If omitted, uses mock data."},
+					"incident":      {Type: "string", Description: "Optional incident ID for real data preview. If omitted, uses mock data."},
 				},
 				Required: []string{"channel", "template_code"},
 			},
@@ -130,7 +130,7 @@ func ValidateTemplate(getClient GetFlashdutyClientFn, t translations.Translation
 				return ToolError(err.Error()), nil
 			}
 
-			incidentID, _ := OptionalParam[string](args, "incident_id")
+			incidentID, _ := OptionalParam[string](args, "incident")
 
 			fieldName, ok := templateChannels[channel]
 			if !ok {

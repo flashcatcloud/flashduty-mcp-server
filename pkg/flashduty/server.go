@@ -87,6 +87,12 @@ func ToolError(msg string) *mcp.CallToolResult {
 	}
 }
 
+// idListFormat states how a string parameter takes several IDs; example is a
+// quoted sample value.
+func idListFormat(example string) string {
+	return " Pass ONE string of comma-separated values, not a JSON array, e.g. " + example + "."
+}
+
 // parseCommaSeparatedStrings splits a comma-separated string into trimmed non-empty parts.
 func parseCommaSeparatedStrings(s string) []string {
 	if s == "" {

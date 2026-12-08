@@ -3,6 +3,7 @@ package flashduty
 import (
 	"context"
 	"fmt"
+	"slices"
 
 	flashduty "github.com/flashcatcloud/go-flashduty"
 	"github.com/google/jsonschema-go/jsonschema"
@@ -26,8 +27,8 @@ func QueryFields(getClient GetFlashdutyClientFn, t translations.TranslationHelpe
 			InputSchema: &jsonschema.Schema{
 				Type: "object",
 				Properties: map[string]*jsonschema.Schema{
-					"field_ids":  {Type: "string", Description: "Comma-separated field IDs for direct lookup."},
-					"field_name": {Type: "string", Description: "Search by exact field name. Field names must match pattern: ^[a-z][a-z0-9_]*$"},
+					"field_ids": {Type: "string", Description: "Field IDs for direct lookup." + idListFormat(`"6b11e2f0a1b2c3d4e5f60718,6b10e2f0a1b2c3d4e5f60719"`)},
+					"name":      {Type: "string", Description: "Filter by exact field name (pattern ^[a-z][a-z0-9_]*$)."},
 				},
 			},
 		}, func(ctx context.Context, args map[string]any) (*mcp.CallToolResult, error) {
@@ -37,7 +38,7 @@ func QueryFields(getClient GetFlashdutyClientFn, t translations.TranslationHelpe
 			}
 
 			fieldIdsStr, _ := OptionalParam[string](args, "field_ids")
-			fieldName, _ := OptionalParam[string](args, "field_name")
+			name, _ := OptionalParam[string](args, "name")
 
 			// Direct ID lookup: go-flashduty exposes only single-field /field/info,
 			// so fan out across the requested IDs.
@@ -60,17 +61,21 @@ func QueryFields(getClient GetFlashdutyClientFn, t translations.TranslationHelpe
 				}), nil
 			}
 
-			// Name search maps to the Query regex filter (matches field_name and
-			// display_name); an exact name matches literally.
-			out, _, err := client.New.AlertEnrichment.FieldReadList(ctx, &flashduty.FieldListRequest{Query: fieldName})
+			out, _, err := client.New.AlertEnrichment.FieldReadList(ctx, &flashduty.FieldListRequest{})
 			if err != nil {
 				return ToolError(fmt.Sprintf("Unable to retrieve fields: %v", err)), nil
 			}
 
-			// /field/list returns all matching fields without pagination.
-			total := len(out.Items)
+			// /field/list returns every field without pagination and has no
+			// exact-name filter (its query is a regex over field_name and
+			// display_name), so name is matched here.
+			items := out.Items
+			if name != "" {
+				items = slices.DeleteFunc(items, func(f flashduty.FieldItem) bool { return f.FieldName != name })
+			}
+			total := len(items)
 			return MarshalResult(addTruncationHint(map[string]any{
-				"fields": out.Items,
+				"fields": items,
 				"total":  total,
 			}, total, total)), nil
 		}

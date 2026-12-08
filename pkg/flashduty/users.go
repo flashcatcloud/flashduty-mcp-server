@@ -26,7 +26,7 @@ func QueryMembers(getClient GetFlashdutyClientFn, t translations.TranslationHelp
 			InputSchema: &jsonschema.Schema{
 				Type: "object",
 				Properties: map[string]*jsonschema.Schema{
-					"person_ids": {Type: "string", Description: "Comma-separated person IDs for direct lookup."},
+					"person_ids": {Type: "string", Description: "Person IDs for direct lookup." + idListFormat(`"101,102"`)},
 					"name":       {Type: "string", Description: "Search by member name (fuzzy match)."},
 					"email":      {Type: "string", Description: "Search by email address."},
 					"limit":      limitSchema(LimitDescription),
@@ -108,7 +108,7 @@ func QueryTeams(getClient GetFlashdutyClientFn, t translations.TranslationHelper
 			InputSchema: &jsonschema.Schema{
 				Type: "object",
 				Properties: map[string]*jsonschema.Schema{
-					"team_ids": {Type: "string", Description: "Comma-separated team IDs for direct lookup."},
+					"team_ids": {Type: "string", Description: "Team IDs for direct lookup." + idListFormat(`"1001,1002"`)},
 					"name":     {Type: "string", Description: "Search by team name."},
 					"limit":    limitSchema(LimitDescription),
 					"page":     pageSchema(PageDescription),

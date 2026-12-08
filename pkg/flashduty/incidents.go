@@ -65,14 +65,14 @@ func QueryIncidents(getClient GetFlashdutyClientFn, t translations.TranslationHe
 			InputSchema: &jsonschema.Schema{
 				Type: "object",
 				Properties: map[string]*jsonschema.Schema{
-					"incident_ids": {Type: "string", Description: "Comma-separated incident IDs for direct lookup. If provided, other filters are ignored."},
+					"incident_ids": {Type: "string", Description: "Incident IDs for direct lookup." + idListFormat(`"6b11e2f0a1b2c3d4e5f60718,6b10e2f0a1b2c3d4e5f60719"`) + " If provided, other filters are ignored."},
 					"progress":     {Type: "string", Description: "Filter by status. Valid values: Triggered, Processing, Closed. Comma-separated for multiple.", Enum: []any{"Triggered", "Processing", "Closed", "Triggered,Processing", "Processing,Closed", "Triggered,Closed", "Triggered,Processing,Closed"}},
 					"severity":     {Type: "string", Description: "Filter by severity level. Valid values: Info, Warning, Critical.", Enum: []any{"Info", "Warning", "Critical"}},
-					"channel_ids":  {Type: "string", Description: "Comma-separated collaboration space IDs to filter by. Backend expects an array — singular channel_id is silently ignored."},
+					"channel_ids":  {Type: "string", Description: "Collaboration space IDs to filter by." + idListFormat(`"1001,1002"`)},
 					"since":        {Type: "string", Description: incidentSinceDescription},
 					"until":        {Type: "string", Description: UntilDescription},
 					"query":        {Type: "string", Description: "Free-text search across title, labels, and content (Doris full-text). A 24-char hex string is resolved as an incident ID; a 6-char string is resolved as an incident num. Prefer this over picking exact filter values when the user gives a fuzzy keyword.", MaxLength: jsonschema.Ptr(200)},
-					"nums":         {Type: "string", Description: "Comma-separated short incident ids (num — the 6-char id shown in the UI, e.g. 311510). Matched within the since/until window; the backend caps the list span at ~30 days, so incidents older than that must be looked up by their full incident_id."},
+					"nums":         {Type: "string", Description: "Short incident ids (num — the 6-char id shown in the UI)." + idListFormat(`"311510,311511"`) + " Matched within the since/until window; the backend caps the list span at ~30 days, so incidents older than that must be looked up by their full incident_id."},
 					"limit":        limitSchema(LimitDescription),
 					"page":         pageSchema(PageDescription),
 				},
@@ -202,7 +202,7 @@ func QueryIncidentTimeline(getClient GetFlashdutyClientFn, t translations.Transl
 			InputSchema: &jsonschema.Schema{
 				Type: "object",
 				Properties: map[string]*jsonschema.Schema{
-					"incident_ids": {Type: "string", Description: "Comma-separated incident IDs to query timeline for. Event types: i_new (created), i_assign (assigned), i_ack (acknowledged), i_rslv (resolved), i_notify (notification), i_comm (comment), i_r_* (field updates)."},
+					"incident_ids": {Type: "string", Description: "Incident IDs to query timeline for." + idListFormat(`"6b11e2f0a1b2c3d4e5f60718,6b10e2f0a1b2c3d4e5f60719"`) + " Event types: i_new (created), i_assign (assigned), i_ack (acknowledged), i_rslv (resolved), i_notify (notification), i_comm (comment), i_r_* (field updates)."},
 				},
 				Required: []string{"incident_ids"},
 			},
@@ -260,7 +260,7 @@ func QueryIncidentAlerts(getClient GetFlashdutyClientFn, t translations.Translat
 			InputSchema: &jsonschema.Schema{
 				Type: "object",
 				Properties: map[string]*jsonschema.Schema{
-					"incident_ids": {Type: "string", Description: "Comma-separated incident IDs to query alerts for."},
+					"incident_ids": {Type: "string", Description: "Incident IDs to query alerts for." + idListFormat(`"6b11e2f0a1b2c3d4e5f60718,6b10e2f0a1b2c3d4e5f60719"`)},
 					"limit":        limitSchema("Maximum alerts per incident per page. Default 20, max 100. When an incident has more alerts than returned, its entry carries `truncated:true` and a `hint`."),
 					"page":         pageSchema("1-based page number, applied to every requested incident. Default 1. When an incident's entry is `truncated`, request `page:2` (then 3, …) to fetch its remaining alerts."),
 				},
@@ -328,9 +328,9 @@ func CreateIncident(getClient GetFlashdutyClientFn, t translations.TranslationHe
 				Properties: map[string]*jsonschema.Schema{
 					"title":       {Type: "string", Description: "Incident title. Length: 3-200 characters.", MinLength: jsonschema.Ptr(3), MaxLength: jsonschema.Ptr(200)},
 					"severity":    {Type: "string", Description: "Incident severity level.", Enum: []any{"Info", "Warning", "Critical"}},
-					"channel_id":  {Type: "number", Description: "Collaboration space ID to associate the incident with."},
+					"channel":     {Type: "number", Description: "Collaboration space (channel) ID to associate the incident with."},
 					"description": {Type: "string", Description: "Incident description. Max 6144 characters.", MaxLength: jsonschema.Ptr(6144)},
-					"assigned_to": {Type: "string", Description: "Comma-separated person IDs to assign as responders. Use query_members to find IDs."},
+					"assign":      {Type: "string", Description: "Person IDs to assign as responders." + idListFormat(`"101,102"`) + " Use query_members to find IDs."},
 				},
 				Required: []string{"title", "severity"},
 			},
@@ -350,9 +350,9 @@ func CreateIncident(getClient GetFlashdutyClientFn, t translations.TranslationHe
 				return ToolError(err.Error()), nil
 			}
 
-			channelID, _ := OptionalInt(args, "channel_id")
+			channelID, _ := OptionalInt(args, "channel")
 			description, _ := OptionalParam[string](args, "description")
-			assignedToStr, _ := OptionalParam[string](args, "assigned_to")
+			assign, _ := OptionalParam[string](args, "assign")
 
 			req := &flashduty.CreateIncidentRequest{
 				Title:            title,
@@ -361,8 +361,8 @@ func CreateIncident(getClient GetFlashdutyClientFn, t translations.TranslationHe
 				Description:      description,
 			}
 
-			if assignedToStr != "" {
-				personIDs := parseCommaSeparatedInts(assignedToStr)
+			if assign != "" {
+				personIDs := parseCommaSeparatedInts(assign)
 				req.AssignedTo.PersonIDs = make([]int64, len(personIDs))
 				for i, id := range personIDs {
 					req.AssignedTo.PersonIDs[i] = int64(id)
@@ -527,7 +527,7 @@ func AckIncident(getClient GetFlashdutyClientFn, t translations.TranslationHelpe
 			InputSchema: &jsonschema.Schema{
 				Type: "object",
 				Properties: map[string]*jsonschema.Schema{
-					"incident_ids": {Type: "string", Description: "Comma-separated incident IDs to acknowledge. Records acknowledging user in timeline."},
+					"incident_ids": {Type: "string", Description: "Incident IDs to acknowledge." + idListFormat(`"6b11e2f0a1b2c3d4e5f60718,6b10e2f0a1b2c3d4e5f60719"`) + " Records acknowledging user in timeline."},
 				},
 				Required: []string{"incident_ids"},
 			},
@@ -572,7 +572,7 @@ func CloseIncident(getClient GetFlashdutyClientFn, t translations.TranslationHel
 			InputSchema: &jsonschema.Schema{
 				Type: "object",
 				Properties: map[string]*jsonschema.Schema{
-					"incident_ids": {Type: "string", Description: "Comma-separated incident IDs to close/resolve. Records closing user in timeline."},
+					"incident_ids": {Type: "string", Description: "Incident IDs to close/resolve." + idListFormat(`"6b11e2f0a1b2c3d4e5f60718,6b10e2f0a1b2c3d4e5f60719"`) + " Records closing user in timeline."},
 				},
 				Required: []string{"incident_ids"},
 			},

@@ -28,8 +28,8 @@ func QueryChanges(getClient GetFlashdutyClientFn, t translations.TranslationHelp
 			InputSchema: &jsonschema.Schema{
 				Type: "object",
 				Properties: map[string]*jsonschema.Schema{
-					"change_ids":  {Type: "string", Description: "Comma-separated change IDs for direct lookup."},
-					"channel_ids": {Type: "string", Description: "Comma-separated collaboration space IDs to filter by. Backend expects an array — singular channel_id is silently ignored."},
+					"change_ids":  {Type: "string", Description: "Change IDs for direct lookup." + idListFormat(`"6b11e2f0a1b2c3d4e5f60718,6b10e2f0a1b2c3d4e5f60719"`)},
+					"channel_ids": {Type: "string", Description: "Collaboration space IDs to filter by." + idListFormat(`"1001,1002"`)},
 					"since":       {Type: "string", Description: SinceDescription},
 					"until":       {Type: "string", Description: UntilDescription},
 					"type":        {Type: "string", Description: "Filter by change type."},
