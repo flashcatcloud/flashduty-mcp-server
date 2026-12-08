@@ -303,10 +303,10 @@ A connection selects toolsets with `?toolsets=` (HTTP) or `--toolsets` (stdio); 
 <!-- BEGIN GENERATED TOOLSETS (go test ./pkg/flashduty -run TestToolDocs -update) -->
 | Name | Tools | Contents |
 |---|---|---|
-| `full` | 450 (220 read, 230 write) | Every toolset |
+| `full` | 450 (221 read, 229 write) | Every toolset |
 | `core` | 23 (17 read, 6 write) | The curated tools, the default (the toolsets incidents, alerts, changes, status_page, users, channels, fields, templates) |
 | `all` | 23 (17 read, 6 write) | Same as core |
-| `ai-sre` | 56 (24 read, 32 write) | Every AI SRE Open API operation (the ai-sre-* toolsets) |
+| `ai-sre` | 56 (25 read, 31 write) | Every AI SRE Open API operation (the ai-sre-* toolsets) |
 | `monitors` | 46 (28 read, 18 write) | Every Monitors Open API operation (the monitors-* toolsets) |
 | `oncall` | 216 (89 read, 127 write) | Every On-call Open API operation (the oncall-* toolsets) |
 | `platform` | 28 (13 read, 15 write) | Every Platform Open API operation (the platform-* toolsets) |
@@ -323,7 +323,7 @@ A connection selects toolsets with `?toolsets=` (HTTP) or `--toolsets` (stdio); 
 | `ai-sre-artifacts` | 10 (4 read, 6 write) | AI SRE/Artifacts Open API operations |
 | `ai-sre-automations` | 13 (8 read, 5 write) | AI SRE/Automations Open API operations |
 | `ai-sre-knowledge` | 9 (4 read, 5 write) | AI SRE/Knowledge Open API operations |
-| `ai-sre-mcp-servers` | 7 (1 read, 6 write) | AI SRE/MCP servers Open API operations |
+| `ai-sre-mcp-servers` | 7 (2 read, 5 write) | AI SRE/MCP servers Open API operations |
 | `ai-sre-runners` | 1 (1 read, 0 write) | AI SRE/Runners Open API operations |
 | `ai-sre-sessions` | 3 (2 read, 1 write) | AI SRE/Sessions Open API operations |
 | `ai-sre-skills` | 6 (2 read, 4 write) | AI SRE/Skills Open API operations |

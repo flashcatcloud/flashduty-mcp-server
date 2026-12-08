@@ -156,12 +156,12 @@ AI SRE/MCP servers Open API operations.
 
 | Tool | Access | Summary |
 |---|---|---|
+| `safari_mcp-server-get` | read | Get MCP server detail |
 | `safari_mcp-server-list` | read | List MCP servers |
 | `safari_mcp-server-create` | write | Create MCP server |
 | `safari_mcp-server-delete` | write | Delete MCP server |
 | `safari_mcp-server-disable` | write | Disable MCP server |
 | `safari_mcp-server-enable` | write | Enable MCP server |
-| `safari_mcp-server-get` | write | Get MCP server detail |
 | `safari_mcp-server-update` | write | Update MCP server |
 
 ## `ai-sre-runners`
