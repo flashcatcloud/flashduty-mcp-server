@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	flashduty "github.com/flashcatcloud/go-flashduty"
-	"github.com/mark3labs/mcp-go/mcp"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/flashcatcloud/flashduty-mcp-server/pkg/translations"
 )
@@ -40,21 +40,16 @@ func TestQueryIncidentsNumsReachesWire(t *testing.T) {
 		return ctx, &Clients{New: client}, nil
 	}, translations.NullTranslationHelper)
 
-	result, err := handler(context.Background(), mcp.CallToolRequest{
-		Params: mcp.CallToolParams{
-			Name: "query_incidents",
-			Arguments: map[string]any{
-				"nums":  "311510,ABC123",
-				"since": "7d",
-				"until": "now",
-			},
-		},
+	result, err := handler(context.Background(), map[string]any{
+		"nums":  "311510,ABC123",
+		"since": "7d",
+		"until": "now",
 	})
 	if err != nil {
 		t.Fatalf("handler returned error: %v", err)
 	}
 	if result.IsError {
-		txt, _ := mcp.AsTextContent(result.Content[0])
+		txt, _ := result.Content[0].(*mcp.TextContent)
 		t.Fatalf("expected success result, got error: %s", txt.Text)
 	}
 

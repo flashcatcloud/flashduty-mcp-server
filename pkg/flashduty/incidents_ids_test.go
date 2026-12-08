@@ -11,7 +11,7 @@ import (
 	"testing"
 
 	flashduty "github.com/flashcatcloud/go-flashduty"
-	"github.com/mark3labs/mcp-go/mcp"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/flashcatcloud/flashduty-mcp-server/pkg/translations"
 )
@@ -64,16 +64,11 @@ func TestQueryIncidentsIDsBatched(t *testing.T) {
 		ids[i] = fmt.Sprintf("id%d", i+1)
 	}
 	ids = append(ids, "id1") // a repeated ID is returned once
-	result, err := handler(context.Background(), mcp.CallToolRequest{
-		Params: mcp.CallToolParams{
-			Name:      "query_incidents",
-			Arguments: map[string]any{"incident_ids": strings.Join(ids, ",")},
-		},
-	})
+	result, err := handler(context.Background(), map[string]any{"incident_ids": strings.Join(ids, ",")})
 	if err != nil {
 		t.Fatalf("handler returned error: %v", err)
 	}
-	txt, _ := mcp.AsTextContent(result.Content[0])
+	txt, _ := result.Content[0].(*mcp.TextContent)
 	if result.IsError {
 		t.Fatalf("expected success result, got error: %s", txt.Text)
 	}

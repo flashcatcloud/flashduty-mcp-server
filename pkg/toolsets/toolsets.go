@@ -1,11 +1,15 @@
 package toolsets
 
 import (
+	"context"
+	"encoding/json"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 
-	"github.com/mark3labs/mcp-go/mcp"
-	"github.com/mark3labs/mcp-go/server"
+	"github.com/google/jsonschema-go/jsonschema"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 type ToolsetDoesNotExistError struct {
@@ -30,34 +34,78 @@ func NewToolsetDoesNotExistError(name string) *ToolsetDoesNotExistError {
 	return &ToolsetDoesNotExistError{Name: name}
 }
 
-func NewServerTool(tool mcp.Tool, handler server.ToolHandlerFunc) server.ServerTool {
-	return server.ServerTool{Tool: tool, Handler: handler}
+// HandlerFunc handles one tools/call with its decoded arguments.
+type HandlerFunc func(ctx context.Context, args map[string]any) (*mcp.CallToolResult, error)
+
+// ServerTool pairs a tool definition with its handler.
+type ServerTool struct {
+	Tool    *mcp.Tool
+	Handler mcp.ToolHandler
 }
 
-func NewServerResourceTemplate(resourceTemplate mcp.ResourceTemplate, handler server.ResourceTemplateHandlerFunc) ServerResourceTemplate {
-	return ServerResourceTemplate{
-		resourceTemplate: resourceTemplate,
-		handler:          handler,
+// NewServerTool adapts a HandlerFunc. Arguments that are absent, null, or not
+// a JSON object decode to an empty map, so handlers report the missing
+// parameters. A declared argument whose JSON type the input schema does not
+// allow is rejected before the handler runs, so no handler can read it as its
+// zero value and silently drop the filter it carried. Undeclared arguments
+// are passed through, and a null argument counts as omitted.
+func NewServerTool(tool *mcp.Tool, handler HandlerFunc) ServerTool {
+	schema, _ := tool.InputSchema.(*jsonschema.Schema)
+	return ServerTool{Tool: tool, Handler: func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		var args map[string]any
+		_ = json.Unmarshal(req.Params.Arguments, &args)
+		if args == nil {
+			args = map[string]any{}
+		}
+		if msg := argTypeError(schema, args); msg != "" {
+			return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: msg}}, IsError: true}, nil
+		}
+		return handler(ctx, args)
+	}}
+}
+
+// argTypeError reports the first declared argument, by name, whose JSON type
+// its property schema does not allow, or "" when every argument fits.
+func argTypeError(schema *jsonschema.Schema, args map[string]any) string {
+	if schema == nil {
+		return ""
 	}
-}
-
-func NewServerPrompt(prompt mcp.Prompt, handler server.PromptHandlerFunc) ServerPrompt {
-	return ServerPrompt{
-		Prompt:  prompt,
-		Handler: handler,
+	for _, name := range slices.Sorted(maps.Keys(args)) {
+		prop, ok := schema.Properties[name]
+		if !ok || args[name] == nil {
+			continue
+		}
+		got := jsonType(args[name])
+		if prop.Type == "" || got == prop.Type {
+			continue
+		}
+		msg := fmt.Sprintf("parameter %s is not of type %s, is %s", name, prop.Type, got)
+		desc := strings.ToLower(prop.Description)
+		switch {
+		case got == "array" && strings.Contains(desc, "comma-separated"):
+			msg += ": pass ONE string of comma-separated values, not a JSON array"
+		case got == "number" && strings.Contains(desc, "unix seconds"):
+			msg += ": pass a string such as 24h, an RFC3339 time, or unix seconds/milliseconds as digits"
+		}
+		return msg
 	}
+	return ""
 }
 
-// ServerResourceTemplate represents a resource template that can be registered with the MCP server.
-type ServerResourceTemplate struct {
-	resourceTemplate mcp.ResourceTemplate
-	handler          server.ResourceTemplateHandlerFunc
-}
-
-// ServerPrompt represents a prompt that can be registered with the MCP server.
-type ServerPrompt struct {
-	Prompt  mcp.Prompt
-	Handler server.PromptHandlerFunc
+// jsonType names the JSON type of a value decoded by encoding/json.
+func jsonType(v any) string {
+	switch v.(type) {
+	case string:
+		return "string"
+	case float64:
+		return "number"
+	case bool:
+		return "boolean"
+	case []any:
+		return "array"
+	default:
+		return "object"
+	}
 }
 
 // Toolset represents a collection of MCP functionality that can be enabled or disabled as a group.
@@ -66,33 +114,11 @@ type Toolset struct {
 	Description string
 	Enabled     bool
 	readOnly    bool
-	writeTools  []server.ServerTool
-	readTools   []server.ServerTool
-	// resources are not tools, but the community seems to be moving towards namespaces as a broader concept
-	// and in order to have multiple servers running concurrently, we want to avoid overlapping resources too.
-	resourceTemplates []ServerResourceTemplate
-	// prompts are also not tools but are namespaced similarly
-	prompts []ServerPrompt
+	writeTools  []ServerTool
+	readTools   []ServerTool
 }
 
-func (t *Toolset) GetActiveTools() []server.ServerTool {
-	if t.Enabled {
-		if t.readOnly {
-			return t.readTools
-		}
-		return append(t.readTools, t.writeTools...)
-	}
-	return nil
-}
-
-func (t *Toolset) GetAvailableTools() []server.ServerTool {
-	if t.readOnly {
-		return t.readTools
-	}
-	return append(t.readTools, t.writeTools...)
-}
-
-func (t *Toolset) RegisterTools(s *server.MCPServer) {
+func (t *Toolset) RegisterTools(s *mcp.Server) {
 	if !t.Enabled {
 		return
 	}
@@ -106,43 +132,9 @@ func (t *Toolset) RegisterTools(s *server.MCPServer) {
 	}
 }
 
-func (t *Toolset) AddResourceTemplates(templates ...ServerResourceTemplate) *Toolset {
-	t.resourceTemplates = append(t.resourceTemplates, templates...)
-	return t
-}
-
-func (t *Toolset) AddPrompts(prompts ...ServerPrompt) *Toolset {
-	t.prompts = append(t.prompts, prompts...)
-	return t
-}
-
-func (t *Toolset) GetActiveResourceTemplates() []ServerResourceTemplate {
-	if !t.Enabled {
-		return nil
-	}
-	return t.resourceTemplates
-}
-
-func (t *Toolset) GetAvailableResourceTemplates() []ServerResourceTemplate {
-	return t.resourceTemplates
-}
-
-func (t *Toolset) RegisterResourcesTemplates(s *server.MCPServer) {
-	if !t.Enabled {
-		return
-	}
-	for _, resource := range t.resourceTemplates {
-		s.AddResourceTemplate(resource.resourceTemplate, resource.handler)
-	}
-}
-
-func (t *Toolset) RegisterPrompts(s *server.MCPServer) {
-	if !t.Enabled {
-		return
-	}
-	for _, prompt := range t.prompts {
-		s.AddPrompt(prompt.Prompt, prompt.Handler)
-	}
+// Tools returns the toolset's read tools, then its write tools.
+func (t *Toolset) Tools() []ServerTool {
+	return append(slices.Clone(t.readTools), t.writeTools...)
 }
 
 func (t *Toolset) SetReadOnly() {
@@ -150,10 +142,10 @@ func (t *Toolset) SetReadOnly() {
 	t.readOnly = true
 }
 
-func (t *Toolset) AddWriteTools(tools ...server.ServerTool) *Toolset {
+func (t *Toolset) AddWriteTools(tools ...ServerTool) *Toolset {
 	// Silently ignore if the toolset is read-only to avoid any breach of that contract
 	for _, tool := range tools {
-		if *tool.Tool.Annotations.ReadOnlyHint {
+		if tool.Tool.Annotations.ReadOnlyHint {
 			panic(fmt.Sprintf("tool (%s) is incorrectly annotated as read-only", tool.Tool.Name))
 		}
 	}
@@ -163,9 +155,9 @@ func (t *Toolset) AddWriteTools(tools ...server.ServerTool) *Toolset {
 	return t
 }
 
-func (t *Toolset) AddReadTools(tools ...server.ServerTool) *Toolset {
+func (t *Toolset) AddReadTools(tools ...ServerTool) *Toolset {
 	for _, tool := range tools {
-		if !*tool.Tool.Annotations.ReadOnlyHint {
+		if !tool.Tool.Annotations.ReadOnlyHint {
 			panic(fmt.Sprintf("tool (%s) must be annotated as read-only", tool.Tool.Name))
 		}
 	}
@@ -174,17 +166,57 @@ func (t *Toolset) AddReadTools(tools ...server.ServerTool) *Toolset {
 }
 
 type ToolsetGroup struct {
-	Toolsets     map[string]*Toolset
+	Toolsets map[string]*Toolset
+	// Aliases are names that stand for several toolsets.
+	Aliases      map[string]*Alias
 	everythingOn bool
 	readOnly     bool
+}
+
+// Alias is a name that enables several toolsets at once.
+type Alias struct {
+	Name        string
+	Description string
+	Toolsets    []string
 }
 
 func NewToolsetGroup(readOnly bool) *ToolsetGroup {
 	return &ToolsetGroup{
 		Toolsets:     make(map[string]*Toolset),
+		Aliases:      make(map[string]*Alias),
 		everythingOn: false,
 		readOnly:     readOnly,
 	}
+}
+
+// AddAlias adds a name that stands for the given toolsets.
+func (tg *ToolsetGroup) AddAlias(a *Alias) {
+	tg.Aliases[a.Name] = a
+}
+
+// Resolve returns the toolsets that names select: a toolset name selects
+// itself, an alias its toolsets, and "full" every toolset. Names that select
+// nothing are returned in unknown.
+func (tg *ToolsetGroup) Resolve(names []string) (selected map[string]bool, unknown []string) {
+	selected = make(map[string]bool)
+	for _, rawName := range names {
+		name := strings.TrimSpace(rawName)
+		switch {
+		case name == "full":
+			for n := range tg.Toolsets {
+				selected[n] = true
+			}
+		case tg.Toolsets[name] != nil:
+			selected[name] = true
+		case tg.Aliases[name] != nil:
+			for _, n := range tg.Aliases[name].Toolsets {
+				selected[n] = true
+			}
+		default:
+			unknown = append(unknown, name)
+		}
+	}
+	return selected, unknown
 }
 
 func (tg *ToolsetGroup) AddToolset(ts *Toolset) {
@@ -217,30 +249,21 @@ func (tg *ToolsetGroup) IsEnabled(name string) bool {
 }
 
 func (tg *ToolsetGroup) EnableToolsets(names []string) error {
-	// Special case for "all"
-	for _, rawName := range names {
-		name := strings.TrimSpace(rawName)
-		if name == "" {
-			continue
-		}
-		if name == "all" {
-			tg.everythingOn = true
-			break
-		}
-		err := tg.EnableToolset(name)
-		if err != nil {
-			return err
+	var nonEmpty []string
+	for _, name := range names {
+		if name = strings.TrimSpace(name); name != "" {
+			nonEmpty = append(nonEmpty, name)
 		}
 	}
-	// Do this after to ensure all toolsets are enabled if "all" is present anywhere in list
-	if tg.everythingOn {
-		for name := range tg.Toolsets {
-			err := tg.EnableToolset(name)
-			if err != nil {
-				return err
-			}
-		}
-		return nil
+	selected, unknown := tg.Resolve(nonEmpty)
+	if len(unknown) > 0 {
+		return NewToolsetDoesNotExistError(unknown[0])
+	}
+	if slices.Contains(nonEmpty, "full") {
+		tg.everythingOn = true
+	}
+	for name := range selected {
+		tg.Toolsets[name].Enabled = true
 	}
 	return nil
 }
@@ -255,11 +278,9 @@ func (tg *ToolsetGroup) EnableToolset(name string) error {
 	return nil
 }
 
-func (tg *ToolsetGroup) RegisterAll(s *server.MCPServer) {
+func (tg *ToolsetGroup) RegisterAll(s *mcp.Server) {
 	for _, toolset := range tg.Toolsets {
 		toolset.RegisterTools(s)
-		toolset.RegisterResourcesTemplates(s)
-		toolset.RegisterPrompts(s)
 	}
 }
 

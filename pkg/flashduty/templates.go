@@ -6,9 +6,10 @@ import (
 	"fmt"
 
 	flashduty "github.com/flashcatcloud/go-flashduty"
-	"github.com/mark3labs/mcp-go/mcp"
-	"github.com/mark3labs/mcp-go/server"
+	"github.com/google/jsonschema-go/jsonschema"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/flashcatcloud/flashduty-mcp-server/pkg/toolsets"
 	"github.com/flashcatcloud/flashduty-mcp-server/pkg/translations"
 )
 
@@ -20,52 +21,50 @@ const presetTemplateID = "000000000000000000000001"
 
 const getPresetTemplateDescription = `Fetch the preset (default) notification template for a specific channel. Returns the Go template code used as the starting point for customization.`
 
-func sortedChannelEnumValues() []string {
-	// channelEnumValues already returns a sorted, freshly-allocated slice.
-	return channelEnumValues()
-}
-
 // GetPresetTemplate creates a tool to fetch the preset template for a channel.
-func GetPresetTemplate(getClient GetFlashdutyClientFn, t translations.TranslationHelperFunc) (tool mcp.Tool, handler server.ToolHandlerFunc) {
-	return mcp.NewTool("get_preset_template",
-			mcp.WithDescription(t("TOOL_GET_PRESET_TEMPLATE_DESCRIPTION", getPresetTemplateDescription)),
-			mcp.WithToolAnnotation(mcp.ToolAnnotation{
+func GetPresetTemplate(getClient GetFlashdutyClientFn, t translations.TranslationHelperFunc) (*mcp.Tool, toolsets.HandlerFunc) {
+	return &mcp.Tool{
+			Name:        "get_preset_template",
+			Description: t("TOOL_GET_PRESET_TEMPLATE_DESCRIPTION", getPresetTemplateDescription),
+			Annotations: &mcp.ToolAnnotations{
 				Title:        t("TOOL_GET_PRESET_TEMPLATE_USER_TITLE", "Get preset template"),
-				ReadOnlyHint: ToBoolPtr(true),
-			}),
-			mcp.WithString("channel",
-				mcp.Required(),
-				mcp.Description("The notification channel to get the preset template for."),
-				mcp.Enum(sortedChannelEnumValues()...),
-			),
-		), func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+				ReadOnlyHint: true,
+			},
+			InputSchema: &jsonschema.Schema{
+				Type: "object",
+				Properties: map[string]*jsonschema.Schema{
+					"channel": {Type: "string", Description: "The notification channel to get the preset template for.", Enum: channelEnum()},
+				},
+				Required: []string{"channel"},
+			},
+		}, func(ctx context.Context, args map[string]any) (*mcp.CallToolResult, error) {
 			ctx, client, err := getClient(ctx)
 			if err != nil {
 				return nil, fmt.Errorf("failed to get Flashduty client: %w", err)
 			}
 
-			channel, err := RequiredParam[string](request, "channel")
+			channel, err := RequiredParam[string](args, "channel")
 			if err != nil {
-				return mcp.NewToolResultError(err.Error()), nil
+				return ToolError(err.Error()), nil
 			}
 
 			fieldName, ok := templateChannels[channel]
 			if !ok {
-				return mcp.NewToolResultError(fmt.Sprintf("unknown channel: %s", channel)), nil
+				return ToolError(fmt.Sprintf("unknown channel: %s", channel)), nil
 			}
 
 			item, _, err := client.New.NotificationTemplates.ReadInfo(ctx, &flashduty.TemplateIDRequest{
 				TemplateID: presetTemplateID,
 			})
 			if err != nil {
-				return mcp.NewToolResultError(fmt.Sprintf("Unable to fetch preset template: %v", err)), nil
+				return ToolError(fmt.Sprintf("Unable to fetch preset template: %v", err)), nil
 			}
 
 			// ReadInfo returns every channel's template on one TemplateItem;
 			// pluck the requested channel's code by its JSON field name.
 			templateCode := templateCodeForChannel(item, fieldName)
 			if templateCode == "" {
-				return mcp.NewToolResultError(fmt.Sprintf("no preset template found for channel: %s", channel)), nil
+				return ToolError(fmt.Sprintf("no preset template found for channel: %s", channel)), nil
 			}
 
 			return MarshalResult(map[string]any{
@@ -95,49 +94,47 @@ func templateCodeForChannel(item *flashduty.TemplateItem, fieldName string) stri
 
 // --- Tool 2: validate_template ---
 
-const validateTemplateDescription = `Validate a notification template by parsing it and rendering with incident data. Returns the rendered preview, validation status, and size information. Supports both mock data (default) and real incident preview via incident_id.`
+const validateTemplateDescription = `Validate a notification template by parsing it and rendering with incident data. Returns the rendered preview, validation status, and size information. Supports both mock data (default) and real incident preview via incident.`
 
 // ValidateTemplate creates a tool to validate and preview a template.
-func ValidateTemplate(getClient GetFlashdutyClientFn, t translations.TranslationHelperFunc) (tool mcp.Tool, handler server.ToolHandlerFunc) {
-	return mcp.NewTool("validate_template",
-			mcp.WithDescription(t("TOOL_VALIDATE_TEMPLATE_DESCRIPTION", validateTemplateDescription)),
-			mcp.WithToolAnnotation(mcp.ToolAnnotation{
+func ValidateTemplate(getClient GetFlashdutyClientFn, t translations.TranslationHelperFunc) (*mcp.Tool, toolsets.HandlerFunc) {
+	return &mcp.Tool{
+			Name:        "validate_template",
+			Description: t("TOOL_VALIDATE_TEMPLATE_DESCRIPTION", validateTemplateDescription),
+			Annotations: &mcp.ToolAnnotations{
 				Title:        t("TOOL_VALIDATE_TEMPLATE_USER_TITLE", "Validate template"),
-				ReadOnlyHint: ToBoolPtr(true),
-			}),
-			mcp.WithString("channel",
-				mcp.Required(),
-				mcp.Description("The notification channel this template is for."),
-				mcp.Enum(sortedChannelEnumValues()...),
-			),
-			mcp.WithString("template_code",
-				mcp.Required(),
-				mcp.Description("The Go template code to validate and preview."),
-			),
-			mcp.WithString("incident_id",
-				mcp.Description("Optional incident ID for real data preview. If omitted, uses mock data."),
-			),
-		), func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+				ReadOnlyHint: true,
+			},
+			InputSchema: &jsonschema.Schema{
+				Type: "object",
+				Properties: map[string]*jsonschema.Schema{
+					"channel":       {Type: "string", Description: "The notification channel this template is for.", Enum: channelEnum()},
+					"template_code": {Type: "string", Description: "The Go template code to validate and preview."},
+					"incident":      {Type: "string", Description: "Optional incident ID for real data preview. If omitted, uses mock data."},
+				},
+				Required: []string{"channel", "template_code"},
+			},
+		}, func(ctx context.Context, args map[string]any) (*mcp.CallToolResult, error) {
 			ctx, client, err := getClient(ctx)
 			if err != nil {
 				return nil, fmt.Errorf("failed to get Flashduty client: %w", err)
 			}
 
-			channel, err := RequiredParam[string](request, "channel")
+			channel, err := RequiredParam[string](args, "channel")
 			if err != nil {
-				return mcp.NewToolResultError(err.Error()), nil
+				return ToolError(err.Error()), nil
 			}
 
-			templateCode, err := RequiredParam[string](request, "template_code")
+			templateCode, err := RequiredParam[string](args, "template_code")
 			if err != nil {
-				return mcp.NewToolResultError(err.Error()), nil
+				return ToolError(err.Error()), nil
 			}
 
-			incidentID, _ := OptionalParam[string](request, "incident_id")
+			incidentID, _ := OptionalParam[string](args, "incident")
 
 			fieldName, ok := templateChannels[channel]
 			if !ok {
-				return mcp.NewToolResultError(fmt.Sprintf("unknown channel: %s", channel)), nil
+				return ToolError(fmt.Sprintf("unknown channel: %s", channel)), nil
 			}
 
 			// /template/preview renders the template; the wire `type` is the
@@ -148,7 +145,7 @@ func ValidateTemplate(getClient GetFlashdutyClientFn, t translations.Translation
 				Type:       channel,
 			})
 			if err != nil {
-				return mcp.NewToolResultError(fmt.Sprintf("Unable to validate template: %v", err)), nil
+				return ToolError(fmt.Sprintf("Unable to validate template: %v", err)), nil
 			}
 
 			// The raw endpoint only renders + reports parse errors. Size-limit
@@ -198,14 +195,18 @@ func ValidateTemplate(getClient GetFlashdutyClientFn, t translations.Translation
 const listTemplateVariablesDescription = `List all available template variables that can be used in notification templates. Returns typed variable schema with descriptions and example values.`
 
 // ListTemplateVariables creates a tool that returns the available template variable schema.
-func ListTemplateVariables(_ GetFlashdutyClientFn, t translations.TranslationHelperFunc) (tool mcp.Tool, handler server.ToolHandlerFunc) {
-	return mcp.NewTool("list_template_variables",
-			mcp.WithDescription(t("TOOL_LIST_TEMPLATE_VARIABLES_DESCRIPTION", listTemplateVariablesDescription)),
-			mcp.WithToolAnnotation(mcp.ToolAnnotation{
+func ListTemplateVariables(_ GetFlashdutyClientFn, t translations.TranslationHelperFunc) (*mcp.Tool, toolsets.HandlerFunc) {
+	return &mcp.Tool{
+			Name:        "list_template_variables",
+			Description: t("TOOL_LIST_TEMPLATE_VARIABLES_DESCRIPTION", listTemplateVariablesDescription),
+			Annotations: &mcp.ToolAnnotations{
 				Title:        t("TOOL_LIST_TEMPLATE_VARIABLES_USER_TITLE", "List template variables"),
-				ReadOnlyHint: ToBoolPtr(true),
-			}),
-		), func(_ context.Context, _ mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+				ReadOnlyHint: true,
+			},
+			InputSchema: &jsonschema.Schema{
+				Type: "object",
+			},
+		}, func(_ context.Context, _ map[string]any) (*mcp.CallToolResult, error) {
 			variables := templateVariables()
 			return MarshalResult(map[string]any{
 				"variables": variables,
@@ -219,14 +220,18 @@ func ListTemplateVariables(_ GetFlashdutyClientFn, t translations.TranslationHel
 const listTemplateFunctionsDescription = `List all available template functions that can be used in notification templates. Includes custom FlashDuty functions and commonly used Sprig functions.`
 
 // ListTemplateFunctions creates a tool that returns the available template functions.
-func ListTemplateFunctions(_ GetFlashdutyClientFn, t translations.TranslationHelperFunc) (tool mcp.Tool, handler server.ToolHandlerFunc) {
-	return mcp.NewTool("list_template_functions",
-			mcp.WithDescription(t("TOOL_LIST_TEMPLATE_FUNCTIONS_DESCRIPTION", listTemplateFunctionsDescription)),
-			mcp.WithToolAnnotation(mcp.ToolAnnotation{
+func ListTemplateFunctions(_ GetFlashdutyClientFn, t translations.TranslationHelperFunc) (*mcp.Tool, toolsets.HandlerFunc) {
+	return &mcp.Tool{
+			Name:        "list_template_functions",
+			Description: t("TOOL_LIST_TEMPLATE_FUNCTIONS_DESCRIPTION", listTemplateFunctionsDescription),
+			Annotations: &mcp.ToolAnnotations{
 				Title:        t("TOOL_LIST_TEMPLATE_FUNCTIONS_USER_TITLE", "List template functions"),
-				ReadOnlyHint: ToBoolPtr(true),
-			}),
-		), func(_ context.Context, _ mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+				ReadOnlyHint: true,
+			},
+			InputSchema: &jsonschema.Schema{
+				Type: "object",
+			},
+		}, func(_ context.Context, _ map[string]any) (*mcp.CallToolResult, error) {
 			return MarshalResult(map[string]any{
 				"custom_functions": templateCustomFunctions(),
 				"sprig_functions":  templateSprigFunctions(),

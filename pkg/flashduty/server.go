@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/mark3labs/mcp-go/mcp"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 // RequiredParam is a helper function that can be used to fetch a requested parameter from the request.
@@ -13,16 +13,16 @@ import (
 // 1. Checks if the parameter is present in the request.
 // 2. Checks if the parameter is of the expected type.
 // 3. Checks if the parameter is not empty, i.e: non-zero value
-func RequiredParam[T comparable](r mcp.CallToolRequest, p string) (T, error) {
+func RequiredParam[T comparable](args map[string]any, p string) (T, error) {
 	var zero T
 
 	// Check if the parameter is present in the request
-	if _, ok := r.GetArguments()[p]; !ok {
+	if _, ok := args[p]; !ok {
 		return zero, fmt.Errorf("missing required parameter: %s", p)
 	}
 
 	// Check if the parameter is of the expected type
-	val, ok := r.GetArguments()[p].(T)
+	val, ok := args[p].(T)
 	if !ok {
 		return zero, fmt.Errorf("parameter %s is not of type %T", p, zero)
 	}
@@ -38,20 +38,20 @@ func RequiredParam[T comparable](r mcp.CallToolRequest, p string) (T, error) {
 // It does the following checks:
 // 1. Checks if the parameter is present in the request, if not, it returns its zero-value
 // 2. If it is present, it checks if the parameter is of the expected type and returns it
-func OptionalParam[T any](r mcp.CallToolRequest, p string) (T, error) {
+func OptionalParam[T any](args map[string]any, p string) (T, error) {
 	var zero T
 
 	// Check if the parameter is present in the request
-	if _, ok := r.GetArguments()[p]; !ok {
+	if _, ok := args[p]; !ok {
 		return zero, nil
 	}
 
 	// Check if the parameter is of the expected type
-	if _, ok := r.GetArguments()[p].(T); !ok {
-		return zero, fmt.Errorf("parameter %s is not of type %T, is %T", p, zero, r.GetArguments()[p])
+	if _, ok := args[p].(T); !ok {
+		return zero, fmt.Errorf("parameter %s is not of type %T, is %T", p, zero, args[p])
 	}
 
-	return r.GetArguments()[p].(T), nil
+	return args[p].(T), nil
 }
 
 // RequiredInt is a helper function that can be used to fetch a requested parameter from the request.
@@ -59,8 +59,8 @@ func OptionalParam[T any](r mcp.CallToolRequest, p string) (T, error) {
 // 1. Checks if the parameter is present in the request.
 // 2. Checks if the parameter is of the expected type.
 // 3. Checks if the parameter is not empty, i.e: non-zero value
-func RequiredInt(r mcp.CallToolRequest, p string) (int, error) {
-	v, err := RequiredParam[float64](r, p)
+func RequiredInt(args map[string]any, p string) (int, error) {
+	v, err := RequiredParam[float64](args, p)
 	if err != nil {
 		return 0, err
 	}
@@ -71,17 +71,26 @@ func RequiredInt(r mcp.CallToolRequest, p string) (int, error) {
 // It does the following checks:
 // 1. Checks if the parameter is present in the request, if not, it returns its zero-value
 // 2. If it is present, it checks if the parameter is of the expected type and returns it
-func OptionalInt(r mcp.CallToolRequest, p string) (int, error) {
-	v, err := OptionalParam[float64](r, p)
+func OptionalInt(args map[string]any, p string) (int, error) {
+	v, err := OptionalParam[float64](args, p)
 	if err != nil {
 		return 0, err
 	}
 	return int(v), nil
 }
 
-// ToBoolPtr converts a bool to a *bool pointer.
-func ToBoolPtr(b bool) *bool {
-	return &b
+// ToolError returns a tool result that reports msg to the model as a failed call.
+func ToolError(msg string) *mcp.CallToolResult {
+	return &mcp.CallToolResult{
+		Content: []mcp.Content{&mcp.TextContent{Text: msg}},
+		IsError: true,
+	}
+}
+
+// idListFormat states how a string parameter takes several IDs; example is a
+// quoted sample value.
+func idListFormat(example string) string {
+	return " Pass ONE string of comma-separated values, not a JSON array, e.g. " + example + "."
 }
 
 // parseCommaSeparatedStrings splits a comma-separated string into trimmed non-empty parts.

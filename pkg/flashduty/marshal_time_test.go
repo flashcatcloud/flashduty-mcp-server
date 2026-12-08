@@ -7,7 +7,7 @@ import (
 	"time"
 
 	flashduty "github.com/flashcatcloud/go-flashduty"
-	"github.com/mark3labs/mcp-go/mcp"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -25,7 +25,7 @@ func resultText(t *testing.T, res *mcp.CallToolResult) string {
 	require.NotNil(t, res)
 	require.False(t, res.IsError, "tool result reported an error: %+v", res.Content)
 	require.Len(t, res.Content, 1)
-	tc, ok := res.Content[0].(mcp.TextContent)
+	tc, ok := res.Content[0].(*mcp.TextContent)
 	require.True(t, ok, "expected TextContent, got %T", res.Content[0])
 	return tc.Text
 }

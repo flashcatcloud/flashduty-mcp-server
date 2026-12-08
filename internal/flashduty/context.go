@@ -14,7 +14,7 @@ import (
 
 	"github.com/bluele/gcache"
 	goflashduty "github.com/flashcatcloud/go-flashduty"
-	"github.com/mark3labs/mcp-go/server"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/flashcatcloud/flashduty-mcp-server/pkg/flashduty"
 	"github.com/flashcatcloud/flashduty-mcp-server/pkg/trace"
@@ -25,6 +25,8 @@ type contextKey string
 const (
 	configKey               = contextKey("flashdutyConfig")
 	flashdutyClientKey      = contextKey("flashdutyClient")
+	clientInfoKey           = contextKey("clientInfo")
+	httpRequestCtxKey       = contextKey("httpRequestCtx")
 	defaultFlashdutyBaseURL = "https://api.flashcat.cloud"
 	maxUpstreamErrorBytes   = 64 * 1024
 )
@@ -49,6 +51,10 @@ func clientsFromContext(ctx context.Context) (*flashduty.Clients, bool) {
 // contextWithClients adds the Flashduty clients to the context.
 func contextWithClients(ctx context.Context, clients *flashduty.Clients) context.Context {
 	return context.WithValue(ctx, flashdutyClientKey, clients)
+}
+
+func contextWithClientInfo(ctx context.Context, ci *mcp.Implementation) context.Context {
+	return context.WithValue(ctx, clientInfoKey, ci)
 }
 
 var clientCache = gcache.New(1000).
@@ -118,7 +124,10 @@ func newUpstreamHTTPClient() *http.Client {
 	}
 }
 
-// redactingFlashdutyLogger adapts log/slog to goflashduty.Logger while redacting app_key values.
+// redactingFlashdutyLogger adapts log/slog to goflashduty.Logger while redacting
+// app_key values. It drops the request and response bodies go-flashduty logs:
+// a request body is a tool's arguments, credentials included, and a response
+// body is customer data. logRequests decides what of a tool call is logged.
 type redactingFlashdutyLogger struct {
 	logger *slog.Logger
 }
@@ -134,17 +143,21 @@ func sanitizeLogKV(kv []any) []any {
 	if len(kv) == 0 {
 		return nil
 	}
-	sanitized := make([]any, len(kv))
-	for i, v := range kv {
-		switch typed := v.(type) {
+	sanitized := make([]any, 0, len(kv))
+	for i := 0; i < len(kv); i++ {
+		if i%2 == 0 && kv[i] == "body" && i+1 < len(kv) {
+			i++
+			continue
+		}
+		switch typed := kv[i].(type) {
 		case string:
-			sanitized[i] = RedactAppKey(typed)
+			sanitized = append(sanitized, RedactAppKey(typed))
 		case error:
-			sanitized[i] = errors.New(RedactAppKey(typed.Error()))
+			sanitized = append(sanitized, errors.New(RedactAppKey(typed.Error())))
 		case fmt.Stringer:
-			sanitized[i] = RedactAppKey(typed.String())
+			sanitized = append(sanitized, RedactAppKey(typed.String()))
 		default:
-			sanitized[i] = v
+			sanitized = append(sanitized, typed)
 		}
 	}
 	return sanitized
@@ -220,13 +233,8 @@ func getClient(ctx context.Context, defaultCfg FlashdutyConfig, version string) 
 		if traceCtx := trace.FromContext(req.Context()); traceCtx != nil {
 			traceCtx.SetHTTPHeaders(req.Header)
 		}
-		if session := server.ClientSessionFromContext(req.Context()); session != nil {
-			if swci, ok := session.(server.SessionWithClientInfo); ok {
-				ci := swci.GetClientInfo()
-				if ci.Name != "" {
-					req.Header.Set("User-Agent", fmt.Sprintf("flashduty-mcp-server/%s (%s/%s)", version, ci.Name, ci.Version))
-				}
-			}
+		if ci, ok := req.Context().Value(clientInfoKey).(*mcp.Implementation); ok {
+			req.Header.Set("User-Agent", fmt.Sprintf("flashduty-mcp-server/%s (%s/%s)", version, ci.Name, ci.Version))
 		}
 	}
 

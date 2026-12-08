@@ -9,14 +9,14 @@ import (
 	"time"
 
 	flashduty "github.com/flashcatcloud/go-flashduty"
-	"github.com/mark3labs/mcp-go/mcp"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/flashcatcloud/flashduty-mcp-server/pkg/translations"
 )
 
 // newQueryIncidentsHarness spins up a fake /incident/list backend that records
 // the request body, and returns the wired query_incidents handler.
-func newQueryIncidentsHarness(t *testing.T, gotBody *map[string]any) (server *httptest.Server, handler func(context.Context, mcp.CallToolRequest) (*mcp.CallToolResult, error)) {
+func newQueryIncidentsHarness(t *testing.T, gotBody *map[string]any) (server *httptest.Server, handler func(context.Context, map[string]any) (*mcp.CallToolResult, error)) {
 	t.Helper()
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewDecoder(r.Body).Decode(gotBody)
@@ -61,22 +61,17 @@ func TestQueryIncidentsDefaultsWindowWhenOmitted(t *testing.T) {
 	defer ts.Close()
 
 	before := time.Now().Unix()
-	result, err := handler(context.Background(), mcp.CallToolRequest{
-		Params: mcp.CallToolParams{
-			Name: "query_incidents",
-			Arguments: map[string]any{
-				// Mirrors the real report: severity + progress, no time window.
-				"severity": "Critical",
-				"progress": "Triggered,Processing",
-			},
-		},
+	result, err := handler(context.Background(), map[string]any{
+		// Mirrors the real report: severity + progress, no time window.
+		"severity": "Critical",
+		"progress": "Triggered,Processing",
 	})
 	after := time.Now().Unix()
 	if err != nil {
 		t.Fatalf("handler returned error: %v", err)
 	}
 	if result.IsError {
-		txt, _ := mcp.AsTextContent(result.Content[0])
+		txt, _ := result.Content[0].(*mcp.TextContent)
 		t.Fatalf("expected success with defaulted window, got error: %s", txt.Text)
 	}
 
@@ -111,13 +106,8 @@ func TestQueryIncidentsOnlyUntilErrors(t *testing.T) {
 	defer ts.Close()
 
 	// only `until` provided, `since` omitted → helpful error, no backend call.
-	result, err := handler(context.Background(), mcp.CallToolRequest{
-		Params: mcp.CallToolParams{
-			Name: "query_incidents",
-			Arguments: map[string]any{
-				"until": "now",
-			},
-		},
+	result, err := handler(context.Background(), map[string]any{
+		"until": "now",
 	})
 	if err != nil {
 		t.Fatalf("handler returned error: %v", err)
@@ -140,20 +130,15 @@ func TestQueryIncidentsBareSinceDefaultsUntilToNow(t *testing.T) {
 	defer ts.Close()
 
 	before := time.Now().Unix()
-	result, err := handler(context.Background(), mcp.CallToolRequest{
-		Params: mcp.CallToolParams{
-			Name: "query_incidents",
-			Arguments: map[string]any{
-				"since": "7d",
-			},
-		},
+	result, err := handler(context.Background(), map[string]any{
+		"since": "7d",
 	})
 	after := time.Now().Unix()
 	if err != nil {
 		t.Fatalf("handler returned error: %v", err)
 	}
 	if result.IsError {
-		txt, _ := mcp.AsTextContent(result.Content[0])
+		txt, _ := result.Content[0].(*mcp.TextContent)
 		t.Fatalf("bare `since` should succeed, got error: %s", txt.Text)
 	}
 
@@ -165,5 +150,34 @@ func TestQueryIncidentsBareSinceDefaultsUntilToNow(t *testing.T) {
 	wantStart := before - 7*24*3600
 	if start < wantStart-5 || start > wantStart+5 {
 		t.Errorf("start_time = %d, want ~now-7d (%d)", start, wantStart)
+	}
+}
+
+// TestQueryIncidentsMillisDigits checks that since/until given as Unix
+// milliseconds in digit strings are sent as seconds.
+func TestQueryIncidentsMillisDigits(t *testing.T) {
+	t.Parallel()
+
+	var gotBody map[string]any
+	ts, handler := newQueryIncidentsHarness(t, &gotBody)
+	defer ts.Close()
+
+	since, until := int64(1796716857), int64(1796720457)
+	result, err := handler(context.Background(), map[string]any{
+		"since": "1796716857724",
+		"until": "1796720457724",
+	})
+	if err != nil {
+		t.Fatalf("handler returned error: %v", err)
+	}
+	if result.IsError {
+		txt, _ := result.Content[0].(*mcp.TextContent)
+		t.Fatalf("expected success, got error: %s", txt.Text)
+	}
+	if got := bodyInt(t, gotBody, "start_time"); got != since {
+		t.Errorf("start_time = %d, want %d", got, since)
+	}
+	if got := bodyInt(t, gotBody, "end_time"); got != until {
+		t.Errorf("end_time = %d, want %d", got, until)
 	}
 }

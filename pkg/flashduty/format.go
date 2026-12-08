@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/mark3labs/mcp-go/mcp"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 	toon "github.com/toon-format/toon-go"
 )
 
@@ -67,7 +67,7 @@ func MarshalResult(v any) *mcp.CallToolResult {
 func marshalResultWithFormat(v any, format OutputFormat) *mcp.CallToolResult {
 	data, err := marshal(v, format)
 	if err != nil {
-		return mcp.NewToolResultError(fmt.Sprintf("failed to marshal result: %v", err))
+		return ToolError(fmt.Sprintf("failed to marshal result: %v", err))
 	}
-	return mcp.NewToolResultText(string(data))
+	return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: string(data)}}}
 }

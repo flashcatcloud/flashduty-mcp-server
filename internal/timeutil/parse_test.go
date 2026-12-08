@@ -1,6 +1,7 @@
 package timeutil
 
 import (
+	"encoding/json"
 	"math"
 	"testing"
 	"time"
@@ -37,6 +38,7 @@ func TestParse(t *testing.T) {
 		{name: "negative duration", input: "-5m", wantErr: true},
 		{name: "boundary 1000000000 rejected", input: "1000000000", wantErr: true},
 		{name: "boundary 1000000001 accepted", input: "1000000001", wantExact: 1000000001, exactMatch: true},
+		{name: "unix milliseconds", input: "1712000000123", wantExact: 1712000000, exactMatch: true},
 		{name: "future +24h", input: "+24h", wantApprox: now + int64(24*time.Hour/time.Second), approxMatch: true, tolerance: 2},
 		{name: "future +7d", input: "+7d", wantApprox: now + int64(7*24*time.Hour/time.Second), approxMatch: true, tolerance: 2},
 		{name: "past 7d", input: "7d", wantApprox: now - int64(7*24*time.Hour/time.Second), approxMatch: true, tolerance: 2},
@@ -72,5 +74,29 @@ func TestParse(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestParseAnyJSONNumber(t *testing.T) {
+	for in, want := range map[json.Number]int64{"1712000000": 1712000000, "1712000000123": 1712000000} {
+		got, err := ParseAny(in)
+		if err != nil || got != want {
+			t.Errorf("ParseAny(json.Number(%q)) = %d, %v; want %d", in, got, err, want)
+		}
+	}
+}
+
+// TestParseAnyNumber checks that a number is read like the same digits in a
+// string: a JSON number in milliseconds, which json.Unmarshal decodes to
+// float64, must not be taken as seconds.
+func TestParseAnyNumber(t *testing.T) {
+	for _, in := range []any{float64(1712000000123), int64(1712000000123), int(1712000000123), float64(1712000000)} {
+		got, err := ParseAny(in)
+		if err != nil || got != 1712000000 {
+			t.Errorf("ParseAny(%T(%v)) = %d, %v; want 1712000000", in, in, got, err)
+		}
+	}
+	if got, err := ParseAny(float64(999)); err == nil {
+		t.Errorf("ParseAny(float64(999)) = %d, want an error like Parse(\"999\")", got)
 	}
 }

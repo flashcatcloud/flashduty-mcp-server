@@ -4,8 +4,6 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/mark3labs/mcp-go/mcp"
-
 	"github.com/flashcatcloud/flashduty-mcp-server/internal/timeutil"
 )
 
@@ -19,34 +17,38 @@ const MaxTimeWindow = 31 * 24 * time.Hour
 // Kept under MaxTimeWindow so the defaulted span never trips the backend cap.
 const DefaultIncidentWindow = 30 * 24 * time.Hour
 
-// SinceDescription / UntilDescription are reused across query_incidents
-// and query_changes. The wording is tuned for LLM callers that
-// otherwise pick absolute dates from stale training data and silently query
-// the wrong year — see the three failure modes documented at
+// timeArgGuidance steers LLM callers that otherwise pick absolute dates from
+// stale training data and silently query the wrong year — see the three
+// failure modes documented at
 // https://github.com/flashcatcloud/flashduty-mcp-server/pull/50.
+const timeArgGuidance = "PREFER relative durations like \"24h\", \"7d\", \"30m\" — they are anchored " +
+	"to server time and immune to your training-data cutoff. " +
+	"Use absolute dates (\"2026-04-01\" or \"2026-04-01 10:00:00\") ONLY when " +
+	"the user explicitly asked for a specific calendar date; double-check the " +
+	"year, since picking the wrong year returns silently incorrect data. "
+
+// SinceDescription / UntilDescription are reused across query_incidents
+// and query_changes.
 const (
-	SinceDescription = "Lower bound of the query window. " +
-		"PREFER relative durations like \"24h\", \"7d\", \"30m\" — they are anchored " +
-		"to server time and immune to your training-data cutoff. " +
-		"Use absolute dates (\"2026-04-01\" or \"2026-04-01 10:00:00\") ONLY when " +
-		"the user explicitly asked for a specific calendar date; double-check the " +
-		"year, since picking the wrong year returns silently incorrect data. " +
-		"Also accepts unix seconds (\"1712000000\") and \"now\". " +
+	SinceDescription = "Lower bound of the query window. " + timeArgGuidance +
+		"Also accepts Unix seconds (\"1712000000\") or milliseconds as digits, and \"now\". " +
 		"Max window (until - since): 31 days. Data older than ~90 days may have been purged."
 
-	UntilDescription = "Upper bound of the query window. Same formats as `since`, plus " +
+	UntilDescription = "Upper bound of the query window. Same formats as `since` (durations, dates, " +
+		"Unix seconds or milliseconds as digits, \"now\"), plus " +
 		"future durations like \"+24h\", \"+7d\". Defaults to \"now\" when omitted. " +
 		"Must be greater than `since` and within 31 days of it."
 )
 
-// WithSince / WithUntil are convenience wrappers that apply the canonical descriptions.
-func WithSince(opts ...mcp.PropertyOption) mcp.ToolOption {
-	return mcp.WithString("since", append([]mcp.PropertyOption{mcp.Description(SinceDescription)}, opts...)...)
-}
+// windowSinceDescription / windowUntilDescription describe the since/until
+// arguments that replace an Open API operation's start/end pair.
+const (
+	windowSinceDescription = "Lower bound of the query window. " + timeArgGuidance +
+		"Also accepts Unix seconds (\"1712000000\") or milliseconds and \"now\"."
 
-func WithUntil(opts ...mcp.PropertyOption) mcp.ToolOption {
-	return mcp.WithString("until", append([]mcp.PropertyOption{mcp.Description(UntilDescription)}, opts...)...)
-}
+	windowUntilDescription = "Upper bound of the query window. Same formats as `since`, plus " +
+		"future durations like \"+24h\", \"+7d\". Must be later than `since`."
+)
 
 // argProvided reports whether an MCP argument was actually supplied with a
 // usable value. It mirrors timeutil.ParseAny's "not provided" semantics: a
