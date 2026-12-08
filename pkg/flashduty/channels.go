@@ -26,7 +26,7 @@ func QueryChannels(getClient GetFlashdutyClientFn, t translations.TranslationHel
 			InputSchema: &jsonschema.Schema{
 				Type: "object",
 				Properties: map[string]*jsonschema.Schema{
-					"channel_ids": {Type: "string", Description: "Comma-separated channel IDs for direct lookup. Max 1000 IDs."},
+					"channel_ids": {Type: "string", Description: "Channel IDs for direct lookup, at most 1000." + idListFormat(`"1001,1002"`)},
 					"name":        {Type: "string", Description: "Search by channel name (case-insensitive substring match)."},
 					"limit":       limitSchema(LimitDescription),
 					"page":        pageSchema(PageDescription),

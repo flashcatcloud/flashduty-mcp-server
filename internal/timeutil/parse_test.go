@@ -85,3 +85,18 @@ func TestParseAnyJSONNumber(t *testing.T) {
 		}
 	}
 }
+
+// TestParseAnyNumber checks that a number is read like the same digits in a
+// string: a JSON number in milliseconds, which json.Unmarshal decodes to
+// float64, must not be taken as seconds.
+func TestParseAnyNumber(t *testing.T) {
+	for _, in := range []any{float64(1712000000123), int64(1712000000123), int(1712000000123), float64(1712000000)} {
+		got, err := ParseAny(in)
+		if err != nil || got != 1712000000 {
+			t.Errorf("ParseAny(%T(%v)) = %d, %v; want 1712000000", in, in, got, err)
+		}
+	}
+	if got, err := ParseAny(float64(999)); err == nil {
+		t.Errorf("ParseAny(float64(999)) = %d, want an error like Parse(\"999\")", got)
+	}
+}

@@ -80,15 +80,16 @@ func Parse(s string) (int64, error) {
 // in milliseconds: in seconds it would lie after the year 33000.
 const minUnixMillis = 1_000_000_000_000
 
-// ParseAny accepts the same string formats as Parse, plus raw numeric unix
-// seconds (any of float64, int, int64) and a json.Number, which is parsed as
-// its digits. Empty string and nil return 0 with
-// no error so callers can distinguish "not provided" from a parse failure.
+// ParseAny accepts the same string formats as Parse, plus a number (float64,
+// int, int64 or json.Number), which is parsed as its decimal digits: Unix
+// seconds, or Unix milliseconds when 13 or more digits long, exactly as the
+// same digits in a string. Empty string and nil return 0 with no error so
+// callers can distinguish "not provided" from a parse failure.
 //
 // This exists because MCP arguments arrive as map[string]any: LLM-friendly
-// callers pass strings ("24h"), while legacy callers and e2e tests pass
-// raw int64. Both paths must work without forcing every call site to
-// branch on type.
+// callers pass strings ("24h"), while others pass a JSON number, which
+// json.Unmarshal decodes to float64. Both paths must work without forcing
+// every call site to branch on type.
 func ParseAny(v any) (int64, error) {
 	switch x := v.(type) {
 	case nil:
@@ -101,11 +102,11 @@ func ParseAny(v any) (int64, error) {
 	case json.Number:
 		return Parse(x.String())
 	case float64:
-		return int64(x), nil
+		return Parse(strconv.FormatFloat(x, 'f', -1, 64))
 	case int:
-		return int64(x), nil
+		return Parse(strconv.Itoa(x))
 	case int64:
-		return x, nil
+		return Parse(strconv.FormatInt(x, 10))
 	default:
 		return 0, fmt.Errorf("unsupported time value type %T", v)
 	}

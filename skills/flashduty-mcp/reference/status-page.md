@@ -20,7 +20,7 @@ Map what is broken to component IDs; the IDs are strings like `01KC3GAZ6ZJE40H55
 
 ## 3. Open a status incident
 
-`create_status_incident(page_id=<id>, title="...", message="...", status="investigating", affected_components="<component_id>:partial_outage,<component_id>:degraded", notify_subscribers=true)`
+`create_status_incident(page_id=<id>, title="...", description="...", status="investigating", affected_components="<component_id>:partial_outage,<component_id>:degraded", notify_subscribers=true)`
 - `status`: `investigating`, `identified`, `monitoring` or `resolved`; default `investigating`.
 - Component statuses: `degraded`, `partial_outage`, `full_outage`. A bare component ID means `partial_outage`.
 - `notify_subscribers` defaults to false; set it only when the user wants subscribers notified.
@@ -28,11 +28,11 @@ Map what is broken to component IDs; the IDs are strings like `01KC3GAZ6ZJE40H55
 
 ## 4. Updates and resolution
 
-`create_change_timeline(page_id=<id>, change_id=<id>, message="...", status="identified", component_changes='[{"component_id":"<id>","status":"degraded"}]')`
+`create_change_timeline(page_id=<id>, change_id=<id>, description="...", status="identified", component_changes='[{"component_id":"<id>","status":"degraded"}]')`
 - `status` moves the event: `identified` -> `monitoring` -> `resolved` (maintenances: `scheduled`, `ongoing`, `completed`).
 - `component_changes` is a JSON array string; component statuses here also allow `operational`.
 - To resolve: `status="resolved"` and every affected component back to `operational`.
-- `at` backdates an update (`"10m"` means ten minutes ago); omitted means now.
+- `at_seconds` backdates an update (`"10m"` means ten minutes ago); omitted means now.
 
 ## Message wording
 

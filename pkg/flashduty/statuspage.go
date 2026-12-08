@@ -30,7 +30,7 @@ func QueryStatusPages(getClient GetFlashdutyClientFn, t translations.Translation
 			InputSchema: &jsonschema.Schema{
 				Type: "object",
 				Properties: map[string]*jsonschema.Schema{
-					"page_ids": {Type: "string", Description: "Comma-separated status page IDs for direct lookup. If not provided, returns all pages."},
+					"page_ids": {Type: "string", Description: "Status page IDs for direct lookup." + idListFormat(`"1001,1002"`) + " If not provided, returns all pages."},
 				},
 			},
 		}, func(ctx context.Context, args map[string]any) (*mcp.CallToolResult, error) {
@@ -148,9 +148,9 @@ func CreateStatusIncident(getClient GetFlashdutyClientFn, t translations.Transla
 				Properties: map[string]*jsonschema.Schema{
 					"page_id":             {Type: "number", Description: "Status page ID to create incident on."},
 					"title":               {Type: "string", Description: "Incident title. Max 255 characters.", MaxLength: jsonschema.Ptr(255)},
-					"message":             {Type: "string", Description: "Initial update message describing the incident."},
+					"description":         {Type: "string", Description: "Incident description (Markdown), also used as the first update's text. Defaults to the title."},
 					"status":              {Type: "string", Description: "Initial incident status.", Enum: []any{"investigating", "identified", "monitoring", "resolved"}, Default: json.RawMessage(`"investigating"`)},
-					"affected_components": {Type: "string", Description: "Comma-separated component IDs with status. Format: id1:degraded,id2:partial_outage. Valid statuses: degraded, partial_outage, full_outage."},
+					"affected_components": {Type: "string", Description: "Affected components, each as component_id:status." + idListFormat(`"01KC3GAZ6ZJE40H55GM31RPWZE:degraded,01KC3GB1Q8W3T7XN2M4P5R6S7T:partial_outage"`) + " Valid statuses: degraded, partial_outage, full_outage; a bare component_id means partial_outage."},
 					"notify_subscribers":  {Type: "boolean", Description: "Whether to notify page subscribers.", Default: json.RawMessage("false")},
 				},
 				Required: []string{"page_id", "title"},
@@ -171,7 +171,7 @@ func CreateStatusIncident(getClient GetFlashdutyClientFn, t translations.Transla
 				return ToolError(err.Error()), nil
 			}
 
-			message, _ := OptionalParam[string](args, "message")
+			description, _ := OptionalParam[string](args, "description")
 			status, _ := OptionalParam[string](args, "status")
 			affectedComponents, _ := OptionalParam[string](args, "affected_components")
 			notifySubscribers, _ := OptionalParam[bool](args, "notify_subscribers")
@@ -180,21 +180,19 @@ func CreateStatusIncident(getClient GetFlashdutyClientFn, t translations.Transla
 				status = "investigating"
 			}
 
-			// The initial update mirrors the incident: same status, the message
-			// (or the title when no message), and the affected components.
+			// The initial update mirrors the incident: same status, the
+			// description, and the affected components. The event itself falls
+			// back to the title when no description is given.
 			update := flashduty.CreateStatusPageChangeRequestUpdatesItem{
 				AtSeconds: time.Now().Unix(),
 				Status:    &status,
 			}
-			if message != "" {
-				update.Description = &message
-			}
-			update.ComponentChanges = parseAffectedComponents(affectedComponents)
-
-			description := message
-			if description == "" {
+			if description != "" {
+				update.Description = &description
+			} else {
 				description = title
 			}
+			update.ComponentChanges = parseAffectedComponents(affectedComponents)
 
 			out, _, err := client.New.StatusPages.ChangeCreate(ctx, &flashduty.CreateStatusPageChangeRequest{
 				PageID:            int64(pageID),
@@ -255,12 +253,12 @@ func CreateChangeTimeline(getClient GetFlashdutyClientFn, t translations.Transla
 				Properties: map[string]*jsonschema.Schema{
 					"page_id":           {Type: "number", Description: "Status page ID."},
 					"change_id":         {Type: "number", Description: "Change event ID (incident or maintenance) to update."},
-					"message":           {Type: "string", Description: "Update message describing the timeline entry."},
-					"at":                {Type: "string", Description: "Timestamp for update. Accepts: relative duration like \"5m\" (interpreted as now minus duration); absolute date \"2026-04-01\"; datetime \"2026-04-01 10:00:00\"; unix seconds \"1712000000\"; or \"now\". Defaults to current time when omitted."},
+					"description":       {Type: "string", Description: "Update description (Markdown)."},
+					"at_seconds":        {Type: "string", Description: "Update time. Accepts: relative duration like \"5m\" (interpreted as now minus duration); absolute date \"2026-04-01\"; datetime \"2026-04-01 10:00:00\"; Unix seconds \"1712000000\" or milliseconds; or \"now\". Defaults to current time when omitted."},
 					"status":            {Type: "string", Description: "New status. For incidents: investigating, identified, monitoring, resolved. For maintenances: scheduled, ongoing, completed."},
 					"component_changes": {Type: "string", Description: "JSON array of component status changes. Format: [{\"component_id\":\"xxx\",\"status\":\"degraded\"}]. Valid statuses: operational, degraded, partial_outage, full_outage."},
 				},
-				Required: []string{"page_id", "change_id", "message"},
+				Required: []string{"page_id", "change_id", "description"},
 			},
 		}, func(ctx context.Context, args map[string]any) (*mcp.CallToolResult, error) {
 			ctx, client, err := getClient(ctx)
@@ -278,7 +276,7 @@ func CreateChangeTimeline(getClient GetFlashdutyClientFn, t translations.Transla
 				return ToolError(err.Error()), nil
 			}
 
-			message, err := RequiredParam[string](args, "message")
+			description, err := RequiredParam[string](args, "description")
 			if err != nil {
 				return ToolError(err.Error()), nil
 			}
@@ -286,15 +284,15 @@ func CreateChangeTimeline(getClient GetFlashdutyClientFn, t translations.Transla
 			status, _ := OptionalParam[string](args, "status")
 			componentChanges, _ := OptionalParam[string](args, "component_changes")
 
-			atSeconds, err := timeutil.ParseAny(args["at"])
+			atSeconds, err := timeutil.ParseAny(args["at_seconds"])
 			if err != nil {
-				return ToolError(fmt.Sprintf("invalid at: %v", err)), nil
+				return ToolError(fmt.Sprintf("invalid at_seconds: %v", err)), nil
 			}
 
 			req := &flashduty.CreateStatusPageChangeTimelineRequest{
 				PageID:      int64(pageID),
 				ChangeID:    int64(changeID),
-				Description: message,
+				Description: description,
 				AtSeconds:   atSeconds,
 				Status:      status,
 			}
