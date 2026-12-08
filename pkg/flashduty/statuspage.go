@@ -254,7 +254,7 @@ func CreateChangeTimeline(getClient GetFlashdutyClientFn, t translations.Transla
 					"page_id":           {Type: "number", Description: "Status page ID."},
 					"change_id":         {Type: "number", Description: "Change event ID (incident or maintenance) to update."},
 					"description":       {Type: "string", Description: "Update description (Markdown)."},
-					"at_seconds":        {Type: "string", Description: "Update time. Accepts: relative duration like \"5m\" (interpreted as now minus duration); absolute date \"2026-04-01\"; datetime \"2026-04-01 10:00:00\"; Unix seconds \"1712000000\" or milliseconds; or \"now\". Defaults to current time when omitted."},
+					"at_seconds":        {Types: timeArgTypes, Description: "Update time. Accepts: relative duration like \"5m\" (interpreted as now minus duration); absolute date \"2026-04-01\"; datetime \"2026-04-01 10:00:00\"; Unix seconds \"1712000000\" or milliseconds; or \"now\". Defaults to current time when omitted."},
 					"status":            {Type: "string", Description: "New status. For incidents: investigating, identified, monitoring, resolved. For maintenances: scheduled, ongoing, completed."},
 					"component_changes": {Type: "string", Description: "JSON array of component status changes. Format: [{\"component_id\":\"xxx\",\"status\":\"degraded\"}]. Valid statuses: operational, degraded, partial_outage, full_outage."},
 				},

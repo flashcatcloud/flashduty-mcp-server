@@ -27,6 +27,10 @@ const timeArgGuidance = "PREFER relative durations like \"24h\", \"7d\", \"30m\"
 	"the user explicitly asked for a specific calendar date; double-check the " +
 	"year, since picking the wrong year returns silently incorrect data. "
 
+// timeArgTypes are the JSON types a time argument takes: a string in any
+// timeutil.Parse format, or a number of Unix seconds or milliseconds.
+var timeArgTypes = []string{"string", "number"}
+
 // SinceDescription / UntilDescription are reused across query_incidents
 // and query_changes.
 const (

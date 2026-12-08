@@ -4,9 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
+	"github.com/google/jsonschema-go/jsonschema"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -43,16 +45,67 @@ type ServerTool struct {
 
 // NewServerTool adapts a HandlerFunc. Arguments that are absent, null, or not
 // a JSON object decode to an empty map, so handlers report the missing
-// parameters.
+// parameters. A declared argument whose JSON type the input schema does not
+// allow is rejected before the handler runs, so no handler can read it as its
+// zero value and silently drop the filter it carried. Undeclared arguments
+// are passed through, and a null argument counts as omitted.
 func NewServerTool(tool *mcp.Tool, handler HandlerFunc) ServerTool {
+	schema, _ := tool.InputSchema.(*jsonschema.Schema)
 	return ServerTool{Tool: tool, Handler: func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		var args map[string]any
 		_ = json.Unmarshal(req.Params.Arguments, &args)
 		if args == nil {
 			args = map[string]any{}
 		}
+		if msg := argTypeError(schema, args); msg != "" {
+			return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: msg}}, IsError: true}, nil
+		}
 		return handler(ctx, args)
 	}}
+}
+
+// argTypeError reports the first declared argument, by name, whose JSON type
+// its property schema does not allow, or "" when every argument fits.
+func argTypeError(schema *jsonschema.Schema, args map[string]any) string {
+	if schema == nil {
+		return ""
+	}
+	for _, name := range slices.Sorted(maps.Keys(args)) {
+		prop, ok := schema.Properties[name]
+		if !ok || args[name] == nil {
+			continue
+		}
+		allowed := prop.Types
+		if prop.Type != "" {
+			allowed = []string{prop.Type}
+		}
+		got := jsonType(args[name])
+		if len(allowed) == 0 || slices.Contains(allowed, got) {
+			continue
+		}
+		msg := fmt.Sprintf("parameter %s is not of type %s, is %s", name, strings.Join(allowed, " or "), got)
+		if got == "array" && strings.Contains(strings.ToLower(prop.Description), "comma-separated") {
+			msg += ": pass ONE string of comma-separated values, not a JSON array"
+		}
+		return msg
+	}
+	return ""
+}
+
+// jsonType names the JSON type of a value decoded by encoding/json.
+func jsonType(v any) string {
+	switch v.(type) {
+	case string:
+		return "string"
+	case float64:
+		return "number"
+	case bool:
+		return "boolean"
+	case []any:
+		return "array"
+	default:
+		return "object"
+	}
 }
 
 // Toolset represents a collection of MCP functionality that can be enabled or disabled as a group.
