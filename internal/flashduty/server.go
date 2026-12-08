@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"net"
 	"net/http"
 	"os"
@@ -107,7 +108,7 @@ func NewMCPServer(cfg FlashdutyConfig) (*mcp.Server, error) {
 	if err := skills.Register(flashdutyServer); err != nil {
 		return nil, fmt.Errorf("failed to register skills: %w", err)
 	}
-	flashdutyServer.AddReceivingMiddleware(recoverPanics(logger), logRequests(logger), cancelWithRequest, withClientInfo, toolPolicy(tsg))
+	flashdutyServer.AddReceivingMiddleware(recoverPanics(logger), logRequests(logger, tsg.ToolMetadataMap()), cancelWithRequest, withClientInfo, toolPolicy(tsg))
 
 	return flashdutyServer, nil
 }
@@ -214,9 +215,17 @@ func withClientInfo(next mcp.MethodHandler) mcp.MethodHandler {
 }
 
 // logRequests logs each received message and its outcome. Lines for
-// tools/call also carry the tool name, the duration, and whether the tool
-// reported an error, so tool usage can be aggregated from the logs.
-func logRequests(logger *slog.Logger) mcp.Middleware {
+// tools/call also carry the tool name, whether it reads or writes, the
+// duration, and whether the tool reported an error, so tool usage can be
+// aggregated from the logs. meta classifies the tools; a tool it does not
+// know is logged as a write.
+//
+// A read tool's arguments are filters and time windows, logged so traffic can
+// be replayed. A write tool's arguments carry credentials (integration, data
+// source and webhook bodies), so only their key names are logged, and its
+// error text, which can echo them, is left out. No tool's result content is
+// logged: it is customer data.
+func logRequests(logger *slog.Logger, meta map[string]toolsets.ToolMetadata) mcp.Middleware {
 	toJSON := func(v any) string {
 		data, err := json.Marshal(v)
 		if err != nil {
@@ -231,10 +240,26 @@ func logRequests(logger *slog.Logger) mcp.Middleware {
 				attrs = append(attrs, "trace_id", tc.TraceID)
 			}
 			attrs = append(attrs, "method", method)
+			readOnly := false
+			var params []any
 			if call, ok := req.(*mcp.CallToolRequest); ok && call.Params != nil {
-				attrs = append(attrs, "tool", call.Params.Name)
+				readOnly = meta[call.Params.Name].ReadOnly
+				access := "write"
+				if readOnly {
+					access = "read"
+				}
+				attrs = append(attrs, "tool", call.Params.Name, "access", access)
+				if !readOnly {
+					// Key names only; arguments that are not an object log none.
+					var args map[string]json.RawMessage
+					_ = json.Unmarshal(call.Params.Arguments, &args)
+					params = []any{"arg_keys", strings.Join(slices.Sorted(maps.Keys(args)), ",")}
+				}
 			}
-			logger.Info("mcp request", slices.Concat(attrs, []any{"params", toJSON(req.GetParams())})...)
+			if params == nil {
+				params = []any{"params", toJSON(req.GetParams())}
+			}
+			logger.Info("mcp request", slices.Concat(attrs, params)...)
 
 			start := time.Now()
 			res, err := next(ctx, method, req)
@@ -245,18 +270,31 @@ func logRequests(logger *slog.Logger) mcp.Middleware {
 			}
 			switch r := res.(type) {
 			case *mcp.CallToolResult:
-				attrs = append(attrs, "is_error", r.IsError)
+				size := 0
+				if data, err := json.Marshal(r); err == nil {
+					size = len(data)
+				}
+				attrs = append(attrs, "is_error", r.IsError, "result_bytes", size)
+				if r.IsError && readOnly && len(r.Content) > 0 {
+					if text, ok := r.Content[0].(*mcp.TextContent); ok {
+						attrs = append(attrs, "error", RedactAppKey(truncateUTF8(text.Text, maxToolErrorLogBytes)))
+					}
+				}
+				logger.Info("mcp response", attrs...)
 			case *mcp.ListToolsResult:
 				// The list runs to megabytes with every toolset; its size says
 				// more than its first kilobytes would.
 				logger.Info("mcp response", slices.Concat(attrs, []any{"tools", len(r.Tools)})...)
-				return res, nil
+			default:
+				logger.Info("mcp response", slices.Concat(attrs, []any{"result", toJSON(res)})...)
 			}
-			logger.Info("mcp response", slices.Concat(attrs, []any{"result", toJSON(res)})...)
 			return res, nil
 		}
 	}
 }
+
+// maxToolErrorLogBytes caps the error text logged for a failed read tool call.
+const maxToolErrorLogBytes = 512
 
 type StdioServerConfig struct {
 	// Version of the server

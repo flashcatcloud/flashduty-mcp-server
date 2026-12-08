@@ -124,7 +124,10 @@ func newUpstreamHTTPClient() *http.Client {
 	}
 }
 
-// redactingFlashdutyLogger adapts log/slog to goflashduty.Logger while redacting app_key values.
+// redactingFlashdutyLogger adapts log/slog to goflashduty.Logger while redacting
+// app_key values. It drops the request and response bodies go-flashduty logs:
+// a request body is a tool's arguments, credentials included, and a response
+// body is customer data. logRequests decides what of a tool call is logged.
 type redactingFlashdutyLogger struct {
 	logger *slog.Logger
 }
@@ -140,17 +143,21 @@ func sanitizeLogKV(kv []any) []any {
 	if len(kv) == 0 {
 		return nil
 	}
-	sanitized := make([]any, len(kv))
-	for i, v := range kv {
-		switch typed := v.(type) {
+	sanitized := make([]any, 0, len(kv))
+	for i := 0; i < len(kv); i++ {
+		if i%2 == 0 && kv[i] == "body" && i+1 < len(kv) {
+			i++
+			continue
+		}
+		switch typed := kv[i].(type) {
 		case string:
-			sanitized[i] = RedactAppKey(typed)
+			sanitized = append(sanitized, RedactAppKey(typed))
 		case error:
-			sanitized[i] = errors.New(RedactAppKey(typed.Error()))
+			sanitized = append(sanitized, errors.New(RedactAppKey(typed.Error())))
 		case fmt.Stringer:
-			sanitized[i] = RedactAppKey(typed.String())
+			sanitized = append(sanitized, RedactAppKey(typed.String()))
 		default:
-			sanitized[i] = v
+			sanitized = append(sanitized, typed)
 		}
 	}
 	return sanitized
