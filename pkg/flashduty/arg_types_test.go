@@ -54,10 +54,22 @@ func TestWrongArgTypeIsToolError(t *testing.T) {
 			want: "parameter notify_subscribers is not of type boolean, is string",
 		},
 		{
-			name: "query_incidents since boolean",
+			name: "query_incidents since number",
 			tool: toolsets.NewServerTool(QueryIncidents(noClient, translations.NullTranslationHelper)),
-			args: `{"since":true}`,
-			want: "parameter since is not of type string or number, is boolean",
+			args: `{"since":1796716857724}`,
+			want: "parameter since is not of type string, is number: pass a string such as 24h, an RFC3339 time, or unix seconds/milliseconds as digits",
+		},
+		{
+			name: "query_changes until number",
+			tool: toolsets.NewServerTool(QueryChanges(noClient, translations.NullTranslationHelper)),
+			args: `{"since":"1d","until":1796716857}`,
+			want: "parameter until is not of type string, is number: pass a string such as 24h, an RFC3339 time, or unix seconds/milliseconds as digits",
+		},
+		{
+			name: "create_change_timeline at_seconds number",
+			tool: toolsets.NewServerTool(CreateChangeTimeline(noClient, translations.NullTranslationHelper)),
+			args: `{"page_id":1,"change_id":2,"description":"Fix deployed","at_seconds":1796716857}`,
+			want: "parameter at_seconds is not of type string, is number: pass a string such as 24h, an RFC3339 time, or unix seconds/milliseconds as digits",
 		},
 	}
 	for _, tc := range cases {
@@ -71,8 +83,8 @@ func TestWrongArgTypeIsToolError(t *testing.T) {
 	}
 }
 
-// TestArgTypeCheckPassesValidArgs checks that a number for a time argument,
-// a null, and an undeclared argument all reach the handler.
+// TestArgTypeCheckPassesValidArgs checks that Unix milliseconds as digit
+// strings, a null, and an undeclared argument all reach the handler.
 func TestArgTypeCheckPassesValidArgs(t *testing.T) {
 	t.Parallel()
 
@@ -82,15 +94,16 @@ func TestArgTypeCheckPassesValidArgs(t *testing.T) {
 	tool := toolsets.NewServerTool(QueryIncidents(newTestClients(t, ts.URL), translations.NullTranslationHelper))
 
 	res, err := tool.Handler(context.Background(), &mcp.CallToolRequest{Params: &mcp.CallToolParamsRaw{
-		Arguments: json.RawMessage(`{"since":1712000000000,"until":1712003600000,"nums":null,"unknown":[1]}`),
+		Arguments: json.RawMessage(`{"since":"1796716857724","until":"1796720457724","nums":null,"unknown":[1]}`),
 	}})
 	require.NoError(t, err)
 	require.False(t, res.IsError, "%v", res.Content)
-	require.Equal(t, int64(1712000000), bodyInt(t, body, "start_time"))
+	require.Equal(t, int64(1796716857), bodyInt(t, body, "start_time"))
 }
 
 // TestCuratedParamsDeclareType checks that every curated tool parameter
-// declares its JSON type, which the argument type check relies on.
+// declares one JSON type: the argument type check relies on it, and some
+// function-calling clients reject a type array.
 func TestCuratedParamsDeclareType(t *testing.T) {
 	t.Parallel()
 
@@ -98,7 +111,8 @@ func TestCuratedParamsDeclareType(t *testing.T) {
 	for _, name := range curatedToolsets {
 		for _, st := range g.Toolsets[name].Tools() {
 			for param, s := range st.Tool.InputSchema.(*jsonschema.Schema).Properties {
-				require.True(t, s.Type != "" || len(s.Types) > 0, "%s.%s declares no type", st.Tool.Name, param)
+				require.NotEmpty(t, s.Type, "%s.%s declares no single type", st.Tool.Name, param)
+				require.Empty(t, s.Types, "%s.%s declares a type array", st.Tool.Name, param)
 			}
 		}
 	}

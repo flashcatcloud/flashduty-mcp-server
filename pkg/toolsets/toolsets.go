@@ -75,17 +75,17 @@ func argTypeError(schema *jsonschema.Schema, args map[string]any) string {
 		if !ok || args[name] == nil {
 			continue
 		}
-		allowed := prop.Types
-		if prop.Type != "" {
-			allowed = []string{prop.Type}
-		}
 		got := jsonType(args[name])
-		if len(allowed) == 0 || slices.Contains(allowed, got) {
+		if prop.Type == "" || got == prop.Type {
 			continue
 		}
-		msg := fmt.Sprintf("parameter %s is not of type %s, is %s", name, strings.Join(allowed, " or "), got)
-		if got == "array" && strings.Contains(strings.ToLower(prop.Description), "comma-separated") {
+		msg := fmt.Sprintf("parameter %s is not of type %s, is %s", name, prop.Type, got)
+		desc := strings.ToLower(prop.Description)
+		switch {
+		case got == "array" && strings.Contains(desc, "comma-separated"):
 			msg += ": pass ONE string of comma-separated values, not a JSON array"
+		case got == "number" && strings.Contains(desc, "unix seconds"):
+			msg += ": pass a string such as 24h, an RFC3339 time, or unix seconds/milliseconds as digits"
 		}
 		return msg
 	}

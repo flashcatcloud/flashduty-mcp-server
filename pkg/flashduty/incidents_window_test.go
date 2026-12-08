@@ -153,21 +153,19 @@ func TestQueryIncidentsBareSinceDefaultsUntilToNow(t *testing.T) {
 	}
 }
 
-// TestQueryIncidentsJSONNumberMillis checks that since/until passed as JSON
-// numbers in Unix milliseconds (float64 after json.Unmarshal) are sent as
-// seconds, the same as the equivalent strings.
-func TestQueryIncidentsJSONNumberMillis(t *testing.T) {
+// TestQueryIncidentsMillisDigits checks that since/until given as Unix
+// milliseconds in digit strings are sent as seconds.
+func TestQueryIncidentsMillisDigits(t *testing.T) {
 	t.Parallel()
 
 	var gotBody map[string]any
 	ts, handler := newQueryIncidentsHarness(t, &gotBody)
 	defer ts.Close()
 
-	until := time.Now().Unix()
-	since := until - 3600
+	since, until := int64(1796716857), int64(1796720457)
 	result, err := handler(context.Background(), map[string]any{
-		"since": float64(since * 1000),
-		"until": float64(until * 1000),
+		"since": "1796716857724",
+		"until": "1796720457724",
 	})
 	if err != nil {
 		t.Fatalf("handler returned error: %v", err)

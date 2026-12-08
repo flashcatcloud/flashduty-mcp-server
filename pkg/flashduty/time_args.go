@@ -27,18 +27,15 @@ const timeArgGuidance = "PREFER relative durations like \"24h\", \"7d\", \"30m\"
 	"the user explicitly asked for a specific calendar date; double-check the " +
 	"year, since picking the wrong year returns silently incorrect data. "
 
-// timeArgTypes are the JSON types a time argument takes: a string in any
-// timeutil.Parse format, or a number of Unix seconds or milliseconds.
-var timeArgTypes = []string{"string", "number"}
-
 // SinceDescription / UntilDescription are reused across query_incidents
 // and query_changes.
 const (
 	SinceDescription = "Lower bound of the query window. " + timeArgGuidance +
-		"Also accepts Unix seconds (\"1712000000\") or milliseconds and \"now\". " +
+		"Also accepts Unix seconds (\"1712000000\") or milliseconds as digits, and \"now\". " +
 		"Max window (until - since): 31 days. Data older than ~90 days may have been purged."
 
-	UntilDescription = "Upper bound of the query window. Same formats as `since`, plus " +
+	UntilDescription = "Upper bound of the query window. Same formats as `since` (durations, dates, " +
+		"Unix seconds or milliseconds as digits, \"now\"), plus " +
 		"future durations like \"+24h\", \"+7d\". Defaults to \"now\" when omitted. " +
 		"Must be greater than `since` and within 31 days of it."
 )
