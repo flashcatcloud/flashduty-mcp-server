@@ -193,7 +193,7 @@ This is the most common method for local configuration, especially in a Docker e
 | `FLASHDUTY_OUTPUT_FORMAT` | Output format for tool results (`json` or `toon`) | ❌ | `json` |
 | `FLASHDUTY_BASE_URL` | Flashduty API base URL | ❌ | `https://api.flashcat.cloud` |
 | `FLASHDUTY_LOG_FILE` | Log file path | ❌ | stderr |
-| `FLASHDUTY_ENABLE_COMMAND_LOGGING` | Enable command logging | ❌ | `false` |
+| `FLASHDUTY_ENABLE_COMMAND_LOGGING` | stdio only: log the raw JSON-RPC traffic, tool arguments and results included | ❌ | `false` |
 | `TZ` | Timezone for log timestamps (e.g., `Asia/Shanghai`, `America/New_York`) | ❌ | System default (falls back to `Asia/Shanghai` in containers without timezone data) |
 
 **Docker Example:**
@@ -227,7 +227,7 @@ Available command-line arguments:
 - `--output-format`: Output format for tool results (`json` or `toon`)
 - `--base-url`: Flashduty API base URL
 - `--log-file`: Path to log file
-- `--enable-command-logging`: Enable command logging
+- `--enable-command-logging`: stdio only: log the raw JSON-RPC traffic, tool arguments and results included
 - `--export-translations`: Save translations to a JSON file
 
 > Note: Command-line arguments take precedence over environment variables. For toolsets configuration, if both `FLASHDUTY_TOOLSETS` environment variable and `--toolsets` argument are set, the command-line argument takes priority.
@@ -288,7 +288,7 @@ export FLASHDUTY_MCP_TOOL_CREATE_INCIDENT_DESCRIPTION="an alternative descriptio
 The server provides structured logging and built-in security features:
 
 - **Data Masking**: Sensitive information such as `APP_KEY` and `Authorization` headers are automatically masked in logs to prevent accidental credential leakage.
-- **Log Truncation**: Large request/response bodies are automatically truncated in logs (default 2KB) to maintain performance.
+- **Tool Call Logging**: Each tool call is logged with its tool name, `access=read|write`, duration, `is_error` and `result_bytes`. Arguments of read tools are logged (truncated at 2KB); write tools log only their argument names (`arg_keys`), because their values can carry credentials. Result content and upstream request/response bodies are never logged; a failed read tool call logs its error text, truncated at 512 bytes.
 - **W3C Trace Context**: Supports W3C Trace Context (`traceparent`) for end-to-end observability. Trace IDs are automatically included in logs for easy request tracking.
 
 ---

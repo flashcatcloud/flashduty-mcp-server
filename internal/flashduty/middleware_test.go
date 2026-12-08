@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/flashcatcloud/flashduty-mcp-server/pkg/toolsets"
 	"github.com/flashcatcloud/flashduty-mcp-server/pkg/translations"
 )
 
@@ -63,7 +64,7 @@ func TestLogRequests_ToolCallLineCarriesToolOutcomeAndDuration(t *testing.T) {
 	var buf syncBuffer
 	s := mcp.NewServer(&mcp.Implementation{Name: "test", Version: "1"}, nil)
 	addTextTool(s, "ok", func() string { return "fine" })
-	s.AddReceivingMiddleware(logRequests(slog.New(slog.NewTextHandler(&buf, nil))))
+	s.AddReceivingMiddleware(logRequests(slog.New(slog.NewTextHandler(&buf, nil)), nil))
 	cs := connectInMemory(t, s)
 
 	_, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: "ok"})
@@ -87,7 +88,7 @@ func TestLogRequests_ToolsListLineCarriesToolCount(t *testing.T) {
 	s := mcp.NewServer(&mcp.Implementation{Name: "test", Version: "1"}, nil)
 	addTextTool(s, "a", func() string { return "" })
 	addTextTool(s, "b", func() string { return "" })
-	s.AddReceivingMiddleware(logRequests(slog.New(slog.NewTextHandler(&buf, nil))))
+	s.AddReceivingMiddleware(logRequests(slog.New(slog.NewTextHandler(&buf, nil)), nil))
 	cs := connectInMemory(t, s)
 
 	_, err := cs.ListTools(context.Background(), nil)
@@ -101,6 +102,64 @@ func TestLogRequests_ToolsListLineCarriesToolCount(t *testing.T) {
 	}
 	assert.Contains(t, line, "tools=2")
 	assert.NotContains(t, line, "result=")
+}
+
+// callLoggedTool serves one tool whose handler returns res, registered as
+// read-only or not, calls it with args, and returns the log.
+func callLoggedTool(t *testing.T, readOnly bool, args map[string]any, res *mcp.CallToolResult) string {
+	t.Helper()
+	var buf syncBuffer
+	s := mcp.NewServer(&mcp.Implementation{Name: "test", Version: "1"}, nil)
+	s.AddTool(&mcp.Tool{Name: "tool", InputSchema: &jsonschema.Schema{Type: "object"}},
+		func(context.Context, *mcp.CallToolRequest) (*mcp.CallToolResult, error) { return res, nil })
+	meta := map[string]toolsets.ToolMetadata{"tool": {ReadOnly: readOnly}}
+	s.AddReceivingMiddleware(logRequests(slog.New(slog.NewTextHandler(&buf, nil)), meta))
+	cs := connectInMemory(t, s)
+	_, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: "tool", Arguments: args})
+	require.NoError(t, err)
+	return buf.String()
+}
+
+func TestLogRequests_WriteToolCallLogsArgumentKeysNotValues(t *testing.T) {
+	t.Parallel()
+	args := map[string]any{"name": "x", "password": "hunter2-SECRET", "token": "tok-SECRET-123", "api_key": "AKIA-SECRET"}
+	res := &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: "password hunter2-SECRET is too weak"}}}
+	log := callLoggedTool(t, false, args, res)
+
+	assert.NotContains(t, log, "SECRET")
+	assert.Contains(t, log, "access=write")
+	assert.Contains(t, log, "arg_keys=api_key,name,password,token")
+	assert.Contains(t, log, "is_error=true")
+}
+
+func TestLogRequests_ReadToolCallLogsArguments(t *testing.T) {
+	t.Parallel()
+	log := callLoggedTool(t, true, map[string]any{"since": "2026-12-01T00:00:00Z"}, &mcp.CallToolResult{})
+
+	assert.Contains(t, log, "access=read")
+	assert.Contains(t, log, "2026-12-01T00:00:00Z")
+	assert.NotContains(t, log, "arg_keys=")
+}
+
+func TestLogRequests_ResultContentIsNotLogged(t *testing.T) {
+	t.Parallel()
+	body := `{"items":[{"title":"db-01 disk full"}]}`
+	for _, readOnly := range []bool{true, false} {
+		log := callLoggedTool(t, readOnly, nil, &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: body}}})
+
+		assert.NotContains(t, log, "db-01")
+		assert.Contains(t, log, "result_bytes=")
+	}
+}
+
+func TestLogRequests_ReadToolErrorLogsCappedText(t *testing.T) {
+	t.Parallel()
+	text := "upstream rejected the query: " + strings.Repeat("e", 1000)
+	log := callLoggedTool(t, true, nil, &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: text}}})
+
+	assert.Contains(t, log, "upstream rejected the query: ")
+	assert.Contains(t, log, strings.Repeat("e", maxToolErrorLogBytes-len("upstream rejected the query: "))+"...(truncated)")
+	assert.NotContains(t, log, strings.Repeat("e", maxToolErrorLogBytes))
 }
 
 // postMCP sends one JSON-RPC body to the stateless HTTP handler.
