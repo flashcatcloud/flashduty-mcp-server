@@ -9,3 +9,5 @@ third-party
 **/*.md
 **/*_test.go
 LICENSE
+# The embedded skill is Markdown; keep it in the build context.
+!skills/**
