@@ -178,7 +178,7 @@ Flashduty MCP Server 支持以下配置：
 | `FLASHDUTY_OUTPUT_FORMAT` | 输出格式（`json` 或 `toon`） | ❌ | `json` |
 | `FLASHDUTY_BASE_URL` | API 地址 | ❌ | `https://api.flashcat.cloud` |
 | `FLASHDUTY_LOG_FILE` | 日志文件路径 | ❌ | stderr |
-| `FLASHDUTY_ENABLE_COMMAND_LOGGING` | 仅 stdio：记录原始 JSON-RPC 收发内容，包括工具参数和结果 | ❌ | `false` |
+| `FLASHDUTY_ENABLE_COMMAND_LOGGING` | 仅 stdio，调试用：记录原始 JSON-RPC 收发内容，包括工具参数、结果及其中的密钥等敏感信息。不要在共享或生产部署中开启 | ❌ | `false` |
 | `TZ` | 日志时间戳时区（如 `Asia/Shanghai`、`America/New_York`） | ❌ | 系统默认（无时区数据的容器中回退到 `Asia/Shanghai`） |
 
 **Docker 示例：**
@@ -210,7 +210,7 @@ docker run -i --rm \
 - `--output-format`：输出格式（`json` 或 `toon`）
 - `--base-url`：API 地址
 - `--log-file`：日志文件路径
-- `--enable-command-logging`：仅 stdio：记录原始 JSON-RPC 收发内容，包括工具参数和结果
+- `--enable-command-logging`：仅 stdio，调试用：记录原始 JSON-RPC 收发内容，包括工具参数、结果及其中的密钥等敏感信息。不要在共享或生产部署中开启
 - `--export-translations`：导出翻译配置
 
 > **注意：** 命令行参数优先级高于环境变量。
