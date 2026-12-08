@@ -360,7 +360,7 @@ safari_mcp-server-create write ai-sre-mcp-servers 3940
 safari_mcp-server-delete write ai-sre-mcp-servers 226
 safari_mcp-server-disable write ai-sre-mcp-servers 232
 safari_mcp-server-enable write ai-sre-mcp-servers 232
-safari_mcp-server-get write ai-sre-mcp-servers 224
+safari_mcp-server-get read ai-sre-mcp-servers 224
 safari_mcp-server-list read ai-sre-mcp-servers 1651
 safari_mcp-server-update write ai-sre-mcp-servers 4156
 safari_session-delete write ai-sre-sessions 233

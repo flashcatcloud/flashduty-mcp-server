@@ -11,6 +11,6 @@ Enable with `toolsets=ai-sre-mcp-servers`, `toolsets=ai-sre` (the whole product)
 | `safari_mcp-server-delete` | write |  | Delete an MCP server by ID. |
 | `safari_mcp-server-disable` | write |  | Disable an enabled MCP server. |
 | `safari_mcp-server-enable` | write |  | Enable a disabled MCP server. |
-| `safari_mcp-server-get` | write |  | Get one MCP server as a pure database read — no live probe is performed. |
+| `safari_mcp-server-get` | read |  | Get one MCP server as a pure database read — no live probe is performed. |
 | `safari_mcp-server-list` | read |  | List MCP servers visible to the caller across account and team scopes, with pagination. |
 | `safari_mcp-server-update` | write |  | Update an MCP server's configuration. Omit a field to leave it unchanged. |
