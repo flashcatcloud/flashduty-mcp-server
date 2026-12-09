@@ -2,101 +2,68 @@
 
 English | [中文](README_zh.md)
 
-The Flashduty MCP Server is a [Model Context Protocol (MCP)](https://modelcontextprotocol.io/introduction) server that provides seamless integration with Flashduty APIs, enabling advanced incident management and automation capabilities for developers and tools.
+The Flashduty MCP Server is a [Model Context Protocol (MCP)](https://modelcontextprotocol.io/introduction) server for the Flashduty Open API. An AI client connected to it can query and change incidents, alerts, on-call schedules, status pages, and the rest of Flashduty, acting as the member who signed in. Full documentation: [docs.flashduty.com](https://docs.flashduty.com/en/developer/mcp-server).
 
 > [!NOTE]
+> **Agent with a shell? Use the [Flashduty CLI](https://github.com/flashcatcloud/flashduty-cli).** It covers every Flashduty Open API operation as a command, ships its own `flashduty` agent skill, and puts no tool definitions in the model context. Use this MCP server when the agent has no shell, such as claude.ai, ChatGPT or Claude Desktop, or when your host only speaks MCP.
+>
 > **Curated by default, complete on request.** Out of the box the server exposes the `core` toolset: a small set of task-oriented tools, which keeps model context small. Every Flashduty Open API operation is also available as a tool; select the ones you need by domain (`oncall-incidents`), by product (`oncall`), or `full` for every tool — see [Available Toolsets](#available-toolsets).
 
-### Use Cases
+## Setup
 
-- Automating Flashduty workflows and processes.
-- Extracting and analyzing data from Flashduty.
-- Building AI-powered tools and applications that interact with Flashduty.
+| | |
+|---|---|
+| URL | `https://mcp.flashcat.cloud/mcp` |
+| Transport | Streamable HTTP only. The legacy SSE transport (`GET /sse`) is not supported: `GET` returns `405 Method Not Allowed`. A host that only speaks SSE needs an upgrade or the local `stdio` server. |
+| Auth | OAuth: give the host the URL with no credentials and sign in to Flashduty in the browser. APP key: header `Authorization: Bearer <APP key>`, or `?app_key=<APP key>` when the host can't set headers. A request with neither gets `401` with a `WWW-Authenticate` header pointing to `/.well-known/oauth-protected-resource/mcp`. Both act as you, with the same access. |
+| Toolsets | `core` by default. Add more with `?toolsets=core,oncall-schedules` on the URL; see [Available Toolsets](#available-toolsets). |
+| Read-only | `?read_only=true` hides every write tool. |
+| Self-hosted | `flashduty-mcp-server stdio` for a local host, or `flashduty-mcp-server http` (port `11310`, endpoint `/mcp`). See [Self-hosted server](#self-hosted-server). |
+| Private deployment | Run the self-hosted server with `--base-url` or `FLASHDUTY_BASE_URL` set to your API address (default `https://api.flashcat.cloud`). The URL above always calls Flashduty SaaS and ignores `?base_url=`. |
 
-### Supported Transports
+### Connect your client
 
-| Transport | Supported | Notes |
-|---|---|---|
-| **stdio** | ✅ | `flashduty-mcp-server stdio`. Use this for local hosts (Cursor, Claude Desktop, etc.). |
-| **Streamable HTTP** | ✅ | `flashduty-mcp-server http`. Endpoints: `/mcp` (canonical) and `/flashduty` (legacy alias). Public instance: `https://mcp.flashcat.cloud/mcp`. |
-| **Standalone SSE (HTTP/SSE)** | ❌ | The legacy SSE transport (separate `GET /sse` endpoint) is **not supported**. The server returns `405 Method Not Allowed` for `GET` requests by design. Use Streamable HTTP — it already streams responses over `POST` per the MCP spec. |
+- **Hosts with a connector UI** (claude.ai, ChatGPT, Claude Desktop): add a custom connector with the URL above and no credentials, then sign in to Flashduty in the browser page it opens.
+- **Hosts configured by a file** (Cursor, Claude Code, and other hosts with an `mcpServers` config): add the entry below, reload the MCP servers, and sign in when the host opens the browser. Claude Code also needs `"type": "http"` in the entry. A host without MCP OAuth sends an APP key instead: add `"headers": {"Authorization": "Bearer <your_flashduty_app_key>"}`.
 
-> If your MCP host only supports the legacy SSE transport, upgrade the host or use `stdio` locally.
-
----
-
-## Remote Flashduty MCP Server
-
-[![Install in Cursor](https://img.shields.io/badge/Cursor-Install_Server-24bfa5?style=flat-square&logo=visualstudiocode&logoColor=white)](#remote-cursor)
-
-The remote Flashduty MCP Server provides the easiest method for getting up and running with Flashduty integration. If your MCP host does not support remote MCP servers, you can use the [local version of the Flashduty MCP Server](#local-flashduty-mcp-server) instead.
-
-### Prerequisites
-
-1. An MCP host that supports the latest MCP specification and remote servers, such as [Cursor](https://www.cursor.com/).
-2. A Flashduty account. Hosts that support MCP OAuth sign you in through the browser; other hosts need a Flashduty APP key.
-
-### Installation
-
-#### With OAuth (claude.ai, Claude Desktop, ChatGPT connectors)
-
-Add a custom connector with the URL `https://mcp.flashcat.cloud/mcp` and no credentials. The host discovers the Flashduty authorization server, opens a Flashduty consent page in your browser, and acts as you through the Flashduty Open API, the same access an APP key grants.
-
-<span id="remote-cursor"></span>
-
-#### For example, with Cursor:
-
-For Cursors that support Remote MCP, use the following configuration:
-
-```json
-{
-  "mcpServers": {
-    "flashduty": {
-      "url": "https://mcp.flashcat.cloud/mcp",
-      "headers": {
-        "Authorization": "Bearer <your_flashduty_app_key>"
+  ```json
+  {
+    "mcpServers": {
+      "flashduty": {
+        "url": "https://mcp.flashcat.cloud/mcp"
       }
     }
   }
-}
-```
+  ```
 
-> **Note:** Refer to your MCP host's documentation for the correct syntax and location for remote MCP server setup. Requests with neither an OAuth token nor an APP key receive `401` with a `WWW-Authenticate` header pointing to `/.well-known/oauth-protected-resource/mcp`.
+  If the host doesn't support the MCP Skills extension, install the `flashduty-mcp` skill as files (needs Node.js): `npx skills add flashcatcloud/flashduty-mcp-server -y -g`. See [Skills](#skills).
+
+### Ask your agent to set it up
+
+Paste this into an agent that can edit its host's MCP config:
+
+```text
+Set up the Flashduty MCP server for this host.
+1. Add an MCP server named "flashduty" to this host's MCP config: URL https://mcp.flashcat.cloud/mcp, transport Streamable HTTP, no headers or credentials (I will sign in with OAuth). It serves the "core" toolset; to add toolsets, append ?toolsets=core,<toolset> to the URL (names: https://github.com/flashcatcloud/flashduty-mcp-server#available-toolsets).
+2. Unless this host supports the MCP Skills extension, install the skill: npx skills add flashcatcloud/flashduty-mcp-server -y -g
+3. Tell me how to reload MCP servers in this host. I will finish the Flashduty sign-in in my browser.
+Do not ask me for an APP key in this chat. If this host can't sign in with OAuth, tell me which file and field take the "Authorization: Bearer <APP key>" header, and I will add the key myself.
+```
 
 ---
 
-## Local Flashduty MCP Server
+## Self-hosted server
 
-[![Install with Docker in Cursor](https://img.shields.io/badge/Cursor-Install_Server-24bfa5?style=flat-square&logo=visualstudiocode&logoColor=white)](#local-cursor)
+Use it for a private deployment, for a host without remote MCP support, or to pin a version. The `stdio` server needs an APP key (`FLASHDUTY_APP_KEY` or `--app-key`); create one in the Flashduty console under **My → APP Key**. The `http` server reads the credential from each request, like the URL above; `/flashduty` is a legacy alias of `/mcp`.
 
-### Prerequisites
-
-1. To run the server in a container, you will need to have [Docker](https://www.docker.com/) installed and running.
-2. You will need a Flashduty APP key from your Flashduty account.
-
-### Installation
-
-<span id="local-cursor"></span>
-
-#### For example, with Cursor:
-
-#### Using Docker
-
-Add the following JSON block to your Cursor MCP configuration.
+**Docker:**
 
 ```json
 {
   "mcpServers": {
     "flashduty": {
       "command": "docker",
-      "args": [
-        "run",
-        "-i",
-        "--rm",
-        "-e",
-        "FLASHDUTY_APP_KEY",
-        "registry.flashcat.cloud/public/flashduty-mcp-server"
-      ],
+      "args": ["run", "-i", "--rm", "-e", "FLASHDUTY_APP_KEY", "registry.flashcat.cloud/public/flashduty-mcp-server"],
       "env": {
         "FLASHDUTY_APP_KEY": "your_flashduty_app_key"
       }
@@ -105,15 +72,8 @@ Add the following JSON block to your Cursor MCP configuration.
 }
 ```
 
-#### Using binary
+**Binary:** download one from [GitHub Releases](https://github.com/flashcatcloud/flashduty-mcp-server/releases), or build it with `go build ./cmd/flashduty-mcp-server`, and point the host at it:
 
-Besides building from source, you can also download a pre-compiled version for your operating system directly from the project's [GitHub Releases](https://github.com/flashcatcloud/flashduty-mcp-server/releases), which is a faster and more convenient option.
-
-If you prefer to build from source, you can use `go build` to build the binary in the `cmd/flashduty-mcp-server` directory. You can provide the APP key either via environment variable or command-line argument.
-
-You should configure your MCP host to use the built executable as its `command`. For example:
-
-**Via Environment Variable:**
 ```json
 {
   "mcpServers": {
@@ -121,82 +81,29 @@ You should configure your MCP host to use the built executable as its `command`.
       "command": "/path/to/flashduty-mcp-server",
       "args": ["stdio"],
       "env": {
-        "FLASHDUTY_APP_KEY": "your_app_key_here"
+        "FLASHDUTY_APP_KEY": "your_flashduty_app_key"
       }
     }
   }
 }
 ```
 
-**Via Command-line Argument:**
-```json
-{
-  "mcpServers": {
-    "flashduty": {
-      "command": "/path/to/flashduty-mcp-server",
-      "args": ["stdio", "--app-key", "your_app_key_here"]
-    }
-  }
-}
-```
+### Configuration
 
----
+Every option is an environment variable and a flag; the flag wins when both are set.
 
-## Tool Configuration
-
-The Flashduty MCP Server supports several configuration options for different use cases. The main options include:
-
-- **Toolsets**: Allows you to enable or disable specific groups of functionalities. Enabling only the toolsets you need can help the LLM with tool choice and reduce the context size.
-- **Read-Only Mode**: Restricts the server to read-only operations, preventing any modifications and enhancing security.
-- **i18n**: Supports customizing tool descriptions to suit different languages or team preferences.
-
-Configuration methods are divided into **Remote Service Configuration** and **Local Service Configuration**.
-
-### Remote Server Configuration
-
-When using the public remote service (`https://mcp.flashcat.cloud/mcp`), you can dynamically configure it by appending query parameters to the URL.
-
-#### Configuration Example
-
-Here is an example of configuring the remote service, specifying toolsets and read-only mode:
-
-```json
-{
-  "mcpServers": {
-    "flashduty": {
-      "url": "https://mcp.flashcat.cloud/mcp?toolsets=incidents,users&read_only=true",
-      "headers": {
-        "Authorization": "Bearer <your_flashduty_app_key>"
-      }
-    }
-  }
-}
-```
-
-- `headers.Authorization`: Your Flashduty APP key for authentication, prefixed with `Bearer `. Omit it when the host signs in with OAuth.
-- `toolsets=...`: Use a comma-separated list to specify the toolsets to enable (e.g., `core,oncall-schedules` or `oncall`). Without it the connection gets `core`.
-- `read_only=true`: Enables read-only mode.
-
-### Local Server Configuration
-
-When running the service locally via Docker or from source, you have full configuration control.
-
-#### 1. Via Environment Variables
-
-This is the most common method for local configuration, especially in a Docker environment.
-
-| Variable | Description | Required | Default |
+| Variable | Flag | Default | Description |
 |---|---|---|---|
-| `FLASHDUTY_APP_KEY` | Flashduty APP key | ✅ | - |
-| `FLASHDUTY_TOOLSETS` | Toolsets to enable (comma-separated). In HTTP mode, the toolsets a connection may select with `?toolsets=` | ❌ | `core` (stdio); every toolset (HTTP) |
-| `FLASHDUTY_READ_ONLY` | Restrict to read-only operations (`1` or `true`) | ❌ | `false` |
-| `FLASHDUTY_OUTPUT_FORMAT` | Output format for tool results (`json` or `toon`) | ❌ | `json` |
-| `FLASHDUTY_BASE_URL` | Flashduty API base URL | ❌ | `https://api.flashcat.cloud` |
-| `FLASHDUTY_LOG_FILE` | Log file path | ❌ | stderr |
-| `FLASHDUTY_ENABLE_COMMAND_LOGGING` | stdio only, debugging: log the raw JSON-RPC traffic, including tool arguments and results with any secrets in them. Do not enable it in shared or production deployments | ❌ | `false` |
-| `TZ` | Timezone for log timestamps (e.g., `Asia/Shanghai`, `America/New_York`) | ❌ | System default (falls back to `Asia/Shanghai` in containers without timezone data) |
-
-**Docker Example:**
+| `FLASHDUTY_APP_KEY` | `--app-key` | - | APP key. Required for `stdio`; `http` reads the credential from each request |
+| `FLASHDUTY_TOOLSETS` | `--toolsets` | `core` (stdio); every toolset (http) | Comma-separated toolsets. In `http` mode, the toolsets a connection may select with `?toolsets=` |
+| `FLASHDUTY_READ_ONLY` | `--read-only` | `false` | Read-only mode (`1` or `true`). In `http` mode a client's `?read_only=false` can't turn it off |
+| `FLASHDUTY_OUTPUT_FORMAT` | `--output-format` | `json` | Tool result format: `json` or `toon` |
+| `FLASHDUTY_BASE_URL` | `--base-url` | `https://api.flashcat.cloud` | Flashduty API address |
+| `FLASHDUTY_LOG_FILE` | `--log-file` | stderr | Log file path |
+| `FLASHDUTY_ENABLE_COMMAND_LOGGING` | `--enable-command-logging` | `false` | stdio only, debugging: log the raw JSON-RPC traffic, including tool arguments and results with any secrets in them. Do not enable it in shared or production deployments |
+| - | `--port` | `11310` | `http` only: listen port |
+| - | `--export-translations` | `false` | Write the tool descriptions to `flashduty-mcp-server-config.json` (see i18n below) |
+| `TZ` | - | system default | Timezone of log timestamps, such as `Asia/Shanghai`. Containers without timezone data fall back to `Asia/Shanghai` |
 
 ```bash
 docker run -i --rm \
@@ -207,41 +114,8 @@ docker run -i --rm \
   registry.flashcat.cloud/public/flashduty-mcp-server
 ```
 
-> **Note:** The `TZ` environment variable controls the timezone used for log timestamps. If not set, the server will use the system default timezone, or fall back to `Asia/Shanghai` in containers without timezone data (e.g., distroless images). Common timezone values include `Asia/Shanghai`, `America/New_York`, `Europe/London`, `UTC`, etc.
+**TOON output.** `toon` ([Token-Oriented Object Notation](https://github.com/toon-format/toon)) writes an array of uniform objects as one header plus rows, which takes 30-50% fewer tokens than JSON for lists such as members or incidents:
 
-#### 2. Via Command-Line Arguments
-
-If you build and run the binary directly from the source, you can use command-line arguments.
-
-```bash
-./flashduty-mcp-server stdio \
-  --app-key your_app_key_here \
-  --toolsets incidents,users,channels \
-  --read-only
-```
-
-Available command-line arguments:
-- `--app-key`: Flashduty APP key (alternative to `FLASHDUTY_APP_KEY` environment variable)
-- `--toolsets`: Comma-separated list of toolsets to enable
-- `--read-only`: Enable read-only mode
-- `--output-format`: Output format for tool results (`json` or `toon`)
-- `--base-url`: Flashduty API base URL
-- `--log-file`: Path to log file
-- `--enable-command-logging`: stdio only, debugging: log the raw JSON-RPC traffic, including tool arguments and results with any secrets in them. Do not enable it in shared or production deployments
-- `--export-translations`: Save translations to a JSON file
-
-> Note: Command-line arguments take precedence over environment variables. For toolsets configuration, if both `FLASHDUTY_TOOLSETS` environment variable and `--toolsets` argument are set, the command-line argument takes priority.
-
-#### 3. Output Format (TOON)
-
-The server supports [TOON (Token-Oriented Object Notation)](https://github.com/toon-format/toon) format for tool results, which can significantly reduce token usage (30-50%) when working with LLMs.
-
-**JSON output** (default):
-```json
-{"members":[{"person_id":1,"person_name":"Alice"},{"person_id":2,"person_name":"Bob"}],"total":2}
-```
-
-**TOON output** (compact):
 ```
 members[2]{person_id,person_name}:
   1,Alice
@@ -249,27 +123,8 @@ members[2]{person_id,person_name}:
 total: 2
 ```
 
-To enable TOON format:
+**i18n: overriding tool descriptions.** Put a `flashduty-mcp-server-config.json` in the server's working directory. `--export-translations` writes the current descriptions to that file as a starting point.
 
-**Via Environment Variable:**
-```bash
-export FLASHDUTY_OUTPUT_FORMAT=toon
-```
-
-**Via Command-line:**
-```bash
-./flashduty-mcp-server stdio --output-format toon
-```
-
-> **Note:** TOON format is particularly effective for arrays of objects with uniform fields (e.g., member lists, incident lists). Most modern LLMs can parse TOON format naturally.
-
-#### 4. i18n / Overriding Descriptions (Local-Only)
-
-The feature to override tool descriptions is only available for local deployments. You can achieve this by creating a `flashduty-mcp-server-config.json` file or by setting environment variables.
-
-**Via JSON File:**
-
-Create `flashduty-mcp-server-config.json` in the same directory as the binary:
 ```json
 {
   "TOOL_CREATE_INCIDENT_DESCRIPTION": "an alternative description",
@@ -277,19 +132,11 @@ Create `flashduty-mcp-server-config.json` in the same directory as the binary:
 }
 ```
 
-**Via Environment Variables:**
+**Logging and security.**
 
-```sh
-export FLASHDUTY_MCP_TOOL_CREATE_INCIDENT_DESCRIPTION="an alternative description"
-```
-
-#### 5. Logging & Security
-
-The server provides structured logging and built-in security features:
-
-- **Data Masking**: Sensitive information such as `APP_KEY` and `Authorization` headers are automatically masked in logs to prevent accidental credential leakage.
-- **Tool Call Logging**: Each tool call is logged with its tool name, `access=read|write`, duration, `is_error` and `result_bytes`. Arguments of read tools are logged (truncated at 2KB); write tools log only their argument names (`arg_keys`), because their values can carry credentials. Result content and upstream request/response bodies are never logged; a failed read tool call logs its error text, truncated at 512 bytes.
-- **W3C Trace Context**: Supports W3C Trace Context (`traceparent`) for end-to-end observability. Trace IDs are automatically included in logs for easy request tracking.
+- `APP_KEY` values and `Authorization` headers are masked in logs.
+- Each tool call is logged with its tool name, `access=read|write`, duration, `is_error` and `result_bytes`. Arguments of read tools are logged (truncated at 2KB); write tools log only their argument names (`arg_keys`), because their values can carry credentials. Result content and upstream request/response bodies are never logged; a failed read tool call logs its error text, truncated at 512 bytes.
+- W3C Trace Context (`traceparent`) is supported, and trace IDs appear in the logs.
 
 ---
 
@@ -384,10 +231,7 @@ Every tool, by toolset: [docs/tools.md](docs/tools.md).
 | `reference/postmortem.md` | Collect the facts for a post-mortem |
 | `reference/toolsets.md`, `reference/toolsets/<toolset>.md` | Every toolset and its tools (generated by `go generate ./skills`) |
 
-The skill is named `flashduty-mcp` so it can be installed next to the Flashduty CLI's `flashduty` skill. It reaches an agent in two ways:
-
-- **Over MCP**: the server implements the MCP Skills extension (`io.modelcontextprotocol/skills`). Clients that support it find the skill through `skills/list` with no extra setup. Remote and local servers serve it regardless of the enabled toolsets.
-- **As files**: run `npx skills add flashcatcloud/flashduty-mcp-server`, or copy the `skills/flashduty-mcp` directory into `.claude/skills/` (Claude Code) or `.agents/skills/` (Cursor, Codex, Gemini CLI, Copilot). The skill calls this server's tools, so the server must still be configured.
+The skill is named `flashduty-mcp` so it can be installed next to the Flashduty CLI's `flashduty` skill. Hosts that support the MCP Skills extension (`io.modelcontextprotocol/skills`) find it through `skills/list` with no setup, whatever toolsets are enabled. Other hosts install it as files, as described in [Connect your client](#connect-your-client); copying `skills/flashduty-mcp` into `.claude/skills/` (Claude Code) or `.agents/skills/` (Cursor, Codex, Gemini CLI, Copilot) works too. The skill calls this server's tools, so the server must still be connected.
 
 ---
 
