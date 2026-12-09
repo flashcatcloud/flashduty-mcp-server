@@ -178,6 +178,7 @@ AI SRE/Sessions Open API operations.
 
 | Tool | Access | Summary |
 |---|---|---|
+| `safari_model-get` | read | Get model tiers |
 | `safari_session-get` | read | Get session detail |
 | `safari_session-list` | read | List sessions |
 | `safari_session-delete` | write | Delete session |
