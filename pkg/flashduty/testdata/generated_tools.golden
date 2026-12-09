@@ -364,7 +364,7 @@ safari_mcp-server-get read ai-sre-mcp-servers 224
 safari_mcp-server-list read ai-sre-mcp-servers 1651
 safari_mcp-server-update write ai-sre-mcp-servers 4156
 safari_model-get read ai-sre-sessions 68
-safari_model-update write ai-sre-sessions 529
+safari_model-update write ai-sre-sessions 587
 safari_session-delete write ai-sre-sessions 233
 safari_session-get read ai-sre-sessions 1209
 safari_session-list read ai-sre-sessions 3237
