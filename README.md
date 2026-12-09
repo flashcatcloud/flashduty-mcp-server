@@ -11,7 +11,7 @@ The Flashduty MCP Server is a [Model Context Protocol (MCP)](https://modelcontex
 
 ## Setup
 
-| | |
+| Item | Value |
 |---|---|
 | URL | `https://mcp.flashcat.cloud/mcp` |
 | Transport | Streamable HTTP only. The legacy SSE transport (`GET /sse`) is not supported: `GET` returns `405 Method Not Allowed`. A host that only speaks SSE needs an upgrade or the local `stdio` server. |
