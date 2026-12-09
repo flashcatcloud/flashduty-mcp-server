@@ -11,7 +11,7 @@ Flashduty MCP Server 是 Flashduty 开放 API 的 [Model Context Protocol (MCP)]
 
 ## 接入
 
-| | |
+| 项目 | 说明 |
 |---|---|
 | 地址 | `https://mcp.flashcat.cloud/mcp` |
 | 传输协议 | 只支持 Streamable HTTP。不支持旧版 SSE 传输（`GET /sse`），`GET` 请求返回 `405 Method Not Allowed`。只支持 SSE 的客户端需要升级，或改用本地 `stdio` 服务。 |
