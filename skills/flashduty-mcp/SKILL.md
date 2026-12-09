@@ -9,6 +9,8 @@ The Flashduty MCP server's tools are your interface to Flashduty. This SKILL.md 
 
 ## Auth & availability
 
+- **Shell and CLI.** If you can run shell commands and the `flashduty` CLI is installed, it covers every operation here as a command and has its own `flashduty` skill; prefer it over loading many tool schemas. Use these tools when you have no shell or the CLI is not set up.
+
 - **Auth.** The server acts as one Flashduty member, through an APP key or an OAuth sign-in. Remote server `https://mcp.flashcat.cloud/mcp`: hosts with MCP OAuth (claude.ai, Claude Desktop, ChatGPT connectors) sign in through the browser; others send `Authorization: Bearer <app key>`. Local server: `--app-key` or `FLASHDUTY_APP_KEY`. A request with neither gets `401`. Results cover what that member can see.
 - **Toolsets.** A connection gets only the tools of its enabled toolsets. Without a setting it gets `core`: the hand-written tools for incidents, alert events, changes, status pages, members and teams, channels and escalation rules, custom fields and notification templates. Every other toolset holds one generated tool per Flashduty Open API operation of one domain (`oncall-schedules`, `monitors-alert-rules`, …).
   - Remote: `?toolsets=core,oncall-schedules` on the server URL. Local: `--toolsets core,oncall-schedules` or `FLASHDUTY_TOOLSETS=core,oncall-schedules`. The client picks the change up when it reconnects.

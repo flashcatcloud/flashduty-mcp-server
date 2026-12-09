@@ -5,6 +5,8 @@ English | [中文](README_zh.md)
 The Flashduty MCP Server is a [Model Context Protocol (MCP)](https://modelcontextprotocol.io/introduction) server that provides seamless integration with Flashduty APIs, enabling advanced incident management and automation capabilities for developers and tools.
 
 > [!NOTE]
+> **Agent with a shell? Use the [Flashduty CLI](https://github.com/flashcatcloud/flashduty-cli).** It covers every Flashduty Open API operation as a command, ships its own `flashduty` agent skill, and puts no tool definitions in the model context. Use this MCP server when the agent has no shell, such as claude.ai, ChatGPT or Claude Desktop, or when your host only speaks MCP.
+>
 > **Curated by default, complete on request.** Out of the box the server exposes the `core` toolset: a small set of task-oriented tools, which keeps model context small. Every Flashduty Open API operation is also available as a tool; select the ones you need by domain (`oncall-incidents`), by product (`oncall`), or `full` for every tool — see [Available Toolsets](#available-toolsets).
 
 ### Use Cases
