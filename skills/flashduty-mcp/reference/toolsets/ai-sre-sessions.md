@@ -8,6 +8,7 @@ Enable with `toolsets=ai-sre-sessions`, `toolsets=ai-sre` (the whole product) or
 | Tool | Access | Window | Description |
 |---|---|---|---|
 | `safari_model-get` | read |  | Return the model tiers this deployment offers and the account's default and Mate tiers. |
+| `safari_model-update` | write |  | Set the account's default and Mate tiers and return the updated tier settings. |
 | `safari_session-delete` | write |  | Soft-delete a session together with its subagent sessions and the files it presented. |
 | `safari_session-get` | read |  | Fetch one session plus a backward-paged window of its most recent events. |
 | `safari_session-list` | read |  | List agent sessions visible to the caller, filtered by app, entry surface, archive status, and team. |
