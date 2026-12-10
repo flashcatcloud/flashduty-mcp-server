@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"math"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/google/jsonschema-go/jsonschema"
@@ -47,7 +49,8 @@ type ServerTool struct {
 // a JSON object decode to an empty map, so handlers report the missing
 // parameters. A declared argument whose JSON type the input schema does not
 // allow is rejected before the handler runs, so no handler can read it as its
-// zero value and silently drop the filter it carried. Undeclared arguments
+// zero value and silently drop the filter it carried; an array for a
+// comma-separated list parameter is joined first. Undeclared arguments
 // are passed through, and a null argument counts as omitted.
 func NewServerTool(tool *mcp.Tool, handler HandlerFunc) ServerTool {
 	schema, _ := tool.InputSchema.(*jsonschema.Schema)
@@ -57,6 +60,7 @@ func NewServerTool(tool *mcp.Tool, handler HandlerFunc) ServerTool {
 		if args == nil {
 			args = map[string]any{}
 		}
+		joinListArgs(schema, args)
 		if msg := argTypeError(schema, args); msg != "" {
 			return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: msg}}, IsError: true}, nil
 		}
@@ -70,6 +74,46 @@ func NewServerTool(tool *mcp.Tool, handler HandlerFunc) ServerTool {
 // its digits spell, exactly as the same digits in a string, so the type check
 // lets a number through as well.
 var timeArgs = map[string]bool{"since": true, "until": true, "at_seconds": true}
+
+// joinListArgs rewrites a non-empty JSON array passed for a comma-separated
+// list parameter into the comma-separated string the handler parses, so
+// ["a","b"] means "a,b". An array is joined only when every element is a
+// string or an integer below 2^53, which a float64 holds without rounding.
+// Anything else, and an empty array, which a handler would read as no filter
+// at all, is left for argTypeError to reject.
+func joinListArgs(schema *jsonschema.Schema, args map[string]any) {
+	if schema == nil {
+		return
+	}
+outer:
+	for name, v := range args {
+		list, ok := v.([]any)
+		if !ok || len(list) == 0 || !isListParam(schema.Properties[name]) {
+			continue
+		}
+		parts := make([]string, 0, len(list))
+		for _, e := range list {
+			switch x := e.(type) {
+			case string:
+				parts = append(parts, x)
+			case float64:
+				if x != math.Trunc(x) || math.Abs(x) >= 1<<53 {
+					continue outer
+				}
+				parts = append(parts, strconv.FormatFloat(x, 'f', -1, 64))
+			default:
+				continue outer
+			}
+		}
+		args[name] = strings.Join(parts, ",")
+	}
+}
+
+// isListParam reports whether prop is a string parameter documented as taking
+// comma-separated values.
+func isListParam(prop *jsonschema.Schema) bool {
+	return prop != nil && prop.Type == "string" && strings.Contains(strings.ToLower(prop.Description), "comma-separated")
+}
 
 // argTypeError reports the first declared argument, by name, whose JSON type
 // its property schema does not allow, or "" when every argument fits.
@@ -87,8 +131,7 @@ func argTypeError(schema *jsonschema.Schema, args map[string]any) string {
 			continue
 		}
 		msg := fmt.Sprintf("parameter %s is not of type %s, is %s", name, prop.Type, got)
-		desc := strings.ToLower(prop.Description)
-		if got == "array" && strings.Contains(desc, "comma-separated") {
+		if got == "array" && isListParam(prop) {
 			msg += ": pass ONE string of comma-separated values, not a JSON array"
 		}
 		return msg
