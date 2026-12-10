@@ -64,6 +64,13 @@ func NewServerTool(tool *mcp.Tool, handler HandlerFunc) ServerTool {
 	}}
 }
 
+// timeArgs are the arguments handlers read with timeutil.ParseAny. They are
+// declared as strings, since some function-calling clients reject a type
+// array, but ParseAny reads a JSON number as the Unix seconds or milliseconds
+// its digits spell, exactly as the same digits in a string, so the type check
+// lets a number through as well.
+var timeArgs = map[string]bool{"since": true, "until": true, "at_seconds": true}
+
 // argTypeError reports the first declared argument, by name, whose JSON type
 // its property schema does not allow, or "" when every argument fits.
 func argTypeError(schema *jsonschema.Schema, args map[string]any) string {
@@ -76,16 +83,13 @@ func argTypeError(schema *jsonschema.Schema, args map[string]any) string {
 			continue
 		}
 		got := jsonType(args[name])
-		if prop.Type == "" || got == prop.Type {
+		if prop.Type == "" || got == prop.Type || (got == "number" && prop.Type == "string" && timeArgs[name]) {
 			continue
 		}
 		msg := fmt.Sprintf("parameter %s is not of type %s, is %s", name, prop.Type, got)
 		desc := strings.ToLower(prop.Description)
-		switch {
-		case got == "array" && strings.Contains(desc, "comma-separated"):
+		if got == "array" && strings.Contains(desc, "comma-separated") {
 			msg += ": pass ONE string of comma-separated values, not a JSON array"
-		case got == "number" && strings.Contains(desc, "unix seconds"):
-			msg += ": pass a string such as 24h, an RFC3339 time, or unix seconds/milliseconds as digits"
 		}
 		return msg
 	}

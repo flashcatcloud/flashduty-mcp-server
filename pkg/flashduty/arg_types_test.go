@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/google/jsonschema-go/jsonschema"
@@ -54,22 +55,16 @@ func TestWrongArgTypeIsToolError(t *testing.T) {
 			want: "parameter notify_subscribers is not of type boolean, is string",
 		},
 		{
-			name: "query_incidents since number",
+			name: "query_incidents since boolean",
 			tool: toolsets.NewServerTool(QueryIncidents(noClient, translations.NullTranslationHelper)),
-			args: `{"since":1796716857724}`,
-			want: "parameter since is not of type string, is number: pass a string such as 24h, an RFC3339 time, or unix seconds/milliseconds as digits",
+			args: `{"since":true}`,
+			want: "parameter since is not of type string, is boolean",
 		},
 		{
-			name: "query_changes until number",
+			name: "query_changes until array",
 			tool: toolsets.NewServerTool(QueryChanges(noClient, translations.NullTranslationHelper)),
-			args: `{"since":"1d","until":1796716857}`,
-			want: "parameter until is not of type string, is number: pass a string such as 24h, an RFC3339 time, or unix seconds/milliseconds as digits",
-		},
-		{
-			name: "create_change_timeline at_seconds number",
-			tool: toolsets.NewServerTool(CreateChangeTimeline(noClient, translations.NullTranslationHelper)),
-			args: `{"page_id":1,"change_id":2,"description":"Fix deployed","at_seconds":1796716857}`,
-			want: "parameter at_seconds is not of type string, is number: pass a string such as 24h, an RFC3339 time, or unix seconds/milliseconds as digits",
+			args: `{"since":"1d","until":[1796716857]}`,
+			want: "parameter until is not of type string, is array",
 		},
 	}
 	for _, tc := range cases {
@@ -116,4 +111,59 @@ func TestCuratedParamsDeclareType(t *testing.T) {
 			}
 		}
 	}
+}
+
+// TestTimeArgsAcceptNumbers checks that a time argument passed as a JSON
+// number sends the same request as the same digits passed as a string.
+func TestTimeArgsAcceptNumbers(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		tool, number, digits, field, want string
+	}{
+		{"query_incidents", `{"since":1796716857,"until":1796720457}`, `{"since":"1796716857","until":"1796720457"}`, "start_time", "1796716857"},
+		{"query_incidents", `{"since":1796716857724,"until":1796720457724}`, `{"since":"1796716857724","until":"1796720457724"}`, "end_time", "1796720457"},
+		{"query_changes", `{"since":1796716857,"until":1796720457}`, `{"since":"1796716857","until":"1796720457"}`, "start_time", "1796716857"},
+		{"create_change_timeline", `{"page_id":1,"change_id":2,"description":"Fix deployed","at_seconds":1796716857}`, `{"page_id":1,"change_id":2,"description":"Fix deployed","at_seconds":"1796716857"}`, "at_seconds", "1796716857"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.tool+" "+tc.number, func(t *testing.T) {
+			t.Parallel()
+			sent := func(args string) map[string]any {
+				api := newFakeAPI(t, `{"data":{"items":[],"total":0}}`)
+				callTool(t, serverTool(t, api.group(t), tc.tool), args)
+				return decodeBody(t, api.body)
+			}
+			fromNumber := sent(tc.number)
+			require.Equal(t, sent(tc.digits), fromNumber)
+			require.Equal(t, json.Number(tc.want), fromNumber[tc.field])
+		})
+	}
+}
+
+// TestEveryUnixTimeParamAcceptsNumber checks that each curated parameter
+// documented as taking Unix seconds passes the argument type check with a
+// JSON number, so a new time parameter cannot be left out of the exception.
+func TestEveryUnixTimeParamAcceptsNumber(t *testing.T) {
+	t.Parallel()
+
+	g := newFakeAPI(t, `{"data":{"items":[],"total":0}}`).group(t)
+	checked := 0
+	for _, name := range curatedToolsets {
+		for _, st := range g.Toolsets[name].Tools() {
+			for param, s := range st.Tool.InputSchema.(*jsonschema.Schema).Properties {
+				if !strings.Contains(strings.ToLower(s.Description), "unix seconds") {
+					continue
+				}
+				checked++
+				res, err := st.Handler(context.Background(), &mcp.CallToolRequest{Params: &mcp.CallToolParamsRaw{
+					Name:      st.Tool.Name,
+					Arguments: json.RawMessage(`{"` + param + `":1796716857}`),
+				}})
+				require.NoError(t, err)
+				require.NotContains(t, res.Content[0].(*mcp.TextContent).Text, "is not of type", "%s.%s", st.Tool.Name, param)
+			}
+		}
+	}
+	require.Equal(t, 5, checked, "curated time parameters")
 }
