@@ -334,12 +334,12 @@ safari_artifact-gallery-share-sync write ai-sre-artifacts 222
 safari_artifact-gallery-update write ai-sre-artifacts 837
 safari_artifact-sign read ai-sre-artifacts 406
 safari_automation-delivery-list read ai-sre-automations 411
-safari_automation-rule-create write ai-sre-automations 19095
+safari_automation-rule-create write ai-sre-automations 19387
 safari_automation-rule-delete write ai-sre-automations 171
 safari_automation-rule-get read ai-sre-automations 171
 safari_automation-rule-list read ai-sre-automations 1272
 safari_automation-rule-run write ai-sre-automations 171
-safari_automation-rule-update write ai-sre-automations 18451
+safari_automation-rule-update write ai-sre-automations 18717
 safari_automation-run-list read ai-sre-automations 2236
 safari_automation-scm-connections read ai-sre-automations 284
 safari_automation-scm-delivery-list read ai-sre-automations 411
@@ -364,7 +364,7 @@ safari_mcp-server-get read ai-sre-mcp-servers 224
 safari_mcp-server-list read ai-sre-mcp-servers 1651
 safari_mcp-server-update write ai-sre-mcp-servers 4156
 safari_model-get read ai-sre-sessions 68
-safari_model-update write ai-sre-sessions 590
+safari_model-update write ai-sre-sessions 916
 safari_session-delete write ai-sre-sessions 233
 safari_session-get read ai-sre-sessions 1209
 safari_session-list read ai-sre-sessions 3237

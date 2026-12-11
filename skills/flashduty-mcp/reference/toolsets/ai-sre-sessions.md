@@ -7,8 +7,8 @@ Enable with `toolsets=ai-sre-sessions`, `toolsets=ai-sre` (the whole product) or
 
 | Tool | Access | Window | Description |
 |---|---|---|---|
-| `safari_model-get` | read |  | Return the models this deployment offers and the account's default and Mate models. |
-| `safari_model-update` | write |  | Set the account's default and Mate models and return the updated model settings. |
+| `safari_model-get` | read |  | Return the models this deployment offers, the caller's own model and the account's Mate models. |
+| `safari_model-update` | write |  | Change the caller's own model or the account's Mate models and return the updated model settings. |
 | `safari_session-delete` | write |  | Soft-delete a session together with its subagent sessions and the files it presented. |
 | `safari_session-get` | read |  | Fetch one session plus a backward-paged window of its most recent events. |
 | `safari_session-list` | read |  | List agent sessions visible to the caller, filtered by app, entry surface, archive status, and team. |
