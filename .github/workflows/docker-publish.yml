@@ -28,7 +28,7 @@ concurrency:
 
 env:
   # Use docker.io for Docker Hub if empty
-  REGISTRY: registry.flashcat.cloud
+  REGISTRY: registry.flashduty.com
   # github.repository as <account>/<repo>
   IMAGE_NAME: public/flashduty-mcp-server
 

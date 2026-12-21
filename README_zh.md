@@ -63,7 +63,7 @@ Flashduty MCP Server 是 Flashduty 开放 API 的 [Model Context Protocol (MCP)]
   "mcpServers": {
     "flashduty": {
       "command": "docker",
-      "args": ["run", "-i", "--rm", "-e", "FLASHDUTY_APP_KEY", "registry.flashcat.cloud/public/flashduty-mcp-server"],
+      "args": ["run", "-i", "--rm", "-e", "FLASHDUTY_APP_KEY", "registry.flashduty.com/public/flashduty-mcp-server"],
       "env": {
         "FLASHDUTY_APP_KEY": "your_flashduty_app_key"
       }
@@ -111,7 +111,7 @@ docker run -i --rm \
   -e FLASHDUTY_TOOLSETS="incidents,users,channels" \
   -e FLASHDUTY_READ_ONLY=1 \
   -e TZ=Asia/Shanghai \
-  registry.flashcat.cloud/public/flashduty-mcp-server
+  registry.flashduty.com/public/flashduty-mcp-server
 ```
 
 **TOON 输出。**`toon`（[Token-Oriented Object Notation](https://github.com/toon-format/toon)）把字段统一的对象数组写成一行表头加若干行数据，成员、故障这类列表比 JSON 少用 30-50% 的 token：
