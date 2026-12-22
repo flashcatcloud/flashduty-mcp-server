@@ -63,7 +63,7 @@ Use it for a private deployment, for a host without remote MCP support, or to pi
   "mcpServers": {
     "flashduty": {
       "command": "docker",
-      "args": ["run", "-i", "--rm", "-e", "FLASHDUTY_APP_KEY", "registry.flashcat.cloud/public/flashduty-mcp-server"],
+      "args": ["run", "-i", "--rm", "-e", "FLASHDUTY_APP_KEY", "registry.flashduty.com/public/flashduty-mcp-server"],
       "env": {
         "FLASHDUTY_APP_KEY": "your_flashduty_app_key"
       }
@@ -111,7 +111,7 @@ docker run -i --rm \
   -e FLASHDUTY_TOOLSETS="incidents,users,channels" \
   -e FLASHDUTY_READ_ONLY=1 \
   -e TZ=Asia/Shanghai \
-  registry.flashcat.cloud/public/flashduty-mcp-server
+  registry.flashduty.com/public/flashduty-mcp-server
 ```
 
 **TOON output.** `toon` ([Token-Oriented Object Notation](https://github.com/toon-format/toon)) writes an array of uniform objects as one header plus rows, which takes 30-50% fewer tokens than JSON for lists such as members or incidents:
