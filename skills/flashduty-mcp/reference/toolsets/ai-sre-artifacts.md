@@ -15,5 +15,6 @@ Enable with `toolsets=ai-sre-artifacts`, `toolsets=ai-sre` (the whole product) o
 | `safari_artifact-gallery-share-enable` | write |  | Turn on anonymous public sharing for an artifact and return its public link. |
 | `safari_artifact-gallery-share-revoke` | write |  | Turn off public sharing; the link stops resolving immediately. |
 | `safari_artifact-gallery-share-sync` | write |  | Refresh the public snapshot of a shared artifact with its latest content. |
+| `safari_artifact-gallery-share-update-policy` | write |  | Update password protection, expiration, or auto-sync settings of an active public share without changing its link or content. |
 | `safari_artifact-gallery-update` | write |  | Rename an artifact or transfer it between personal and team scope. |
 | `safari_artifact-sign` | read |  | Create short-lived signed URLs to download or preview a presented file. |

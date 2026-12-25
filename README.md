@@ -150,14 +150,15 @@ A connection selects toolsets with `?toolsets=` (HTTP) or `--toolsets` (stdio); 
 <!-- BEGIN GENERATED TOOLSETS (go test ./pkg/flashduty -run TestToolDocs -update) -->
 | Name | Tools | Contents |
 |---|---|---|
-| `full` | 452 (222 read, 230 write) | Every toolset |
+| `full` | 649 (365 read, 284 write) | Every toolset |
 | `core` | 23 (17 read, 6 write) | The curated tools, the default (the toolsets incidents, alerts, changes, status_page, users, channels, fields, templates) |
 | `all` | 23 (17 read, 6 write) | Same as core |
-| `ai-sre` | 58 (26 read, 32 write) | Every AI SRE Open API operation (the ai-sre-* toolsets) |
+| `ai-sre` | 59 (26 read, 33 write) | Every AI SRE Open API operation (the ai-sre-* toolsets) |
 | `monitors` | 46 (28 read, 18 write) | Every Monitors Open API operation (the monitors-* toolsets) |
-| `oncall` | 216 (89 read, 127 write) | Every On-call Open API operation (the oncall-* toolsets) |
+| `observability` | 192 (141 read, 51 write) | Every Observability Open API operation (the observability-* toolsets) |
+| `oncall` | 217 (90 read, 127 write) | Every On-call Open API operation (the oncall-* toolsets) |
 | `platform` | 28 (13 read, 15 write) | Every Platform Open API operation (the platform-* toolsets) |
-| `rum` | 81 (49 read, 32 write) | Every RUM Open API operation (the rum-* toolsets) |
+| `rum` | 84 (50 read, 34 write) | Every RUM Open API operation (the rum-* toolsets) |
 | `incidents` | 8 (4 read, 4 write) | Incident lifecycle management tools |
 | `alerts` | 1 (1 read, 0 write) | Alert query tools |
 | `changes` | 1 (1 read, 0 write) | Change record query tools |
@@ -167,7 +168,7 @@ A connection selects toolsets with `?toolsets=` (HTTP) or `--toolsets` (stdio); 
 | `fields` | 1 (1 read, 0 write) | Custom field definition query tools |
 | `templates` | 4 (4 read, 0 write) | Notification template management and validation tools |
 | `ai-sre-a2a-agents` | 7 (2 read, 5 write) | AI SRE/A2A agents Open API operations |
-| `ai-sre-artifacts` | 10 (4 read, 6 write) | AI SRE/Artifacts Open API operations |
+| `ai-sre-artifacts` | 11 (4 read, 7 write) | AI SRE/Artifacts Open API operations |
 | `ai-sre-automations` | 13 (8 read, 5 write) | AI SRE/Automations Open API operations |
 | `ai-sre-knowledge` | 9 (4 read, 5 write) | AI SRE/Knowledge Open API operations |
 | `ai-sre-mcp-servers` | 7 (2 read, 5 write) | AI SRE/MCP servers Open API operations |
@@ -179,9 +180,22 @@ A connection selects toolsets with `?toolsets=` (HTTP) or `--toolsets` (stdio); 
 | `monitors-data-sources` | 9 (6 read, 3 write) | Monitors/Data sources Open API operations |
 | `monitors-diagnostics` | 2 (2 read, 0 write) | Monitors/Diagnostics Open API operations |
 | `monitors-rule-folders` | 6 (2 read, 4 write) | Monitors/Rule folders Open API operations |
+| `observability-alerts` | 34 (20 read, 14 write) | Observability/Alerts Open API operations |
+| `observability-dashboards` | 16 (7 read, 9 write) | Observability/Dashboards Open API operations |
+| `observability-folders` | 9 (3 read, 6 write) | Observability/Folders Open API operations |
+| `observability-infrastructure` | 16 (16 read, 0 write) | Observability/Infrastructure Open API operations |
+| `observability-ingestion` | 16 (13 read, 3 write) | Observability/Ingestion Open API operations |
+| `observability-integrations` | 9 (6 read, 3 write) | Observability/Integrations Open API operations |
+| `observability-logs` | 19 (16 read, 3 write) | Observability/Logs Open API operations |
+| `observability-metrics` | 16 (14 read, 2 write) | Observability/Metrics Open API operations |
+| `observability-pipelines` | 20 (17 read, 3 write) | Observability/Pipelines Open API operations |
+| `observability-services` | 6 (5 read, 1 write) | Observability/Services Open API operations |
+| `observability-slos` | 6 (3 read, 3 write) | Observability/SLOs Open API operations |
+| `observability-sql` | 9 (5 read, 4 write) | Observability/SQL Open API operations |
+| `observability-traces` | 16 (16 read, 0 write) | Observability/Traces Open API operations |
 | `oncall-alert-enrichment` | 24 (11 read, 13 write) | On-call/Alert enrichment Open API operations |
 | `oncall-alerts` | 11 (9 read, 2 write) | On-call/Alerts Open API operations |
-| `oncall-analytics` | 6 (6 read, 0 write) | On-call/Analytics Open API operations |
+| `oncall-analytics` | 7 (7 read, 0 write) | On-call/Analytics Open API operations |
 | `oncall-calendars` | 8 (3 read, 5 write) | On-call/Calendars Open API operations |
 | `oncall-changes` | 4 (2 read, 2 write) | On-call/Changes Open API operations |
 | `oncall-channels` | 38 (11 read, 27 write) | On-call/Channels Open API operations |
@@ -207,7 +221,7 @@ A connection selects toolsets with `?toolsets=` (HTTP) or `--toolsets` (stdio); 
 | `rum-funnels` | 12 (9 read, 3 write) | RUM/Funnels Open API operations |
 | `rum-heatmaps` | 5 (5 read, 0 write) | RUM/Heatmaps Open API operations |
 | `rum-issue-preset-severity-rules` | 9 (2 read, 7 write) | RUM/Issue preset severity rules Open API operations |
-| `rum-issues` | 3 (2 read, 1 write) | RUM/Issues Open API operations |
+| `rum-issues` | 6 (3 read, 3 write) | RUM/Issues Open API operations |
 | `rum-resources` | 1 (1 read, 0 write) | RUM/Resources Open API operations |
 | `rum-session-replay` | 2 (2 read, 0 write) | RUM/Session replay Open API operations |
 | `rum-sourcemaps` | 2 (2 read, 0 write) | RUM/Sourcemaps Open API operations |

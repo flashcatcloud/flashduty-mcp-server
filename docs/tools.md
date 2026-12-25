@@ -112,6 +112,7 @@ AI SRE/Artifacts Open API operations.
 | `safari_artifact-gallery-share-enable` | write | Enable public sharing |
 | `safari_artifact-gallery-share-revoke` | write | Revoke public sharing |
 | `safari_artifact-gallery-share-sync` | write | Update shared snapshot |
+| `safari_artifact-gallery-share-update-policy` | write | Update public share policy |
 | `safari_artifact-gallery-update` | write | Update artifact |
 
 ## `ai-sre-automations`
@@ -278,6 +279,289 @@ Monitors/Rule folders Open API operations.
 | `monit_folder-move` | write | Move monitor folder |
 | `monit_folder-update` | write | Update monitor folder |
 
+## `observability-alerts`
+
+Observability/Alerts Open API operations.
+
+| Tool | Access | Summary |
+|---|---|---|
+| `o11y_alert-export` | read | Export Alert Objects |
+| `o11y_alert-folder-health` | read | Get Folder Alert Health Summary |
+| `o11y_alert-instance-info` | read | Get Alert Instance Details |
+| `o11y_alert-instance-list` | read | List Alert Instances |
+| `o11y_alert-instance-series` | read | Query Alert Instance Time Series |
+| `o11y_alert-object-firing-list` | read | List Objects with Firing Alerts |
+| `o11y_alert-object-instance-list` | read | List Object Alert Instances |
+| `o11y_alert-object-summary` | read | Summarize Firing Alerts by Object |
+| `o11y_alert-recording-group-info` | read | Get Recording Rule Group Details |
+| `o11y_alert-recording-group-list` | read | List Recording Rule Groups |
+| `o11y_alert-recording-group-test` | read | Test Recording Rule Group |
+| `o11y_alert-rule-info` | read | Get Alert Rule Details |
+| `o11y_alert-rule-list` | read | List Alert Rules |
+| `o11y_alert-rule-preview` | read | Preview Alert Rule |
+| `o11y_alert-rule-revision-info` | read | Get Alert Rule Revision |
+| `o11y_alert-rule-revision-list` | read | List Alert Rule Revisions |
+| `o11y_alert-rule-sql-columns` | read | Discover SQL Alert Columns |
+| `o11y_alert-rule-status` | read | Get Alert Rule Status |
+| `o11y_alert-service-instance-list` | read | List Service Alert Instances |
+| `o11y_alert-service-summary` | read | Summarize Firing Alerts by Service |
+| `o11y_alert-batch-delete` | write | Batch Delete Alert Objects |
+| `o11y_alert-instance-close` | write | Close Alert Instance |
+| `o11y_alert-recording-group-create` | write | Create Recording Rule Group |
+| `o11y_alert-recording-group-delete` | write | Delete Recording Rule Group |
+| `o11y_alert-recording-group-disable` | write | Disable Recording Rule Group |
+| `o11y_alert-recording-group-enable` | write | Enable Recording Rule Group |
+| `o11y_alert-recording-group-update` | write | Update Recording Rule Group |
+| `o11y_alert-rule-create` | write | Create Alert Rule |
+| `o11y_alert-rule-delete` | write | Delete Alert Rule |
+| `o11y_alert-rule-disable` | write | Disable Alert Rule |
+| `o11y_alert-rule-enable` | write | Enable Alert Rule |
+| `o11y_alert-rule-import` | write | Import Alert & Recording Rules |
+| `o11y_alert-rule-update` | write | Update Alert Rule |
+| `o11y_alert-save` | write | Batch Save Alert Objects |
+
+## `observability-dashboards`
+
+Observability/Dashboards Open API operations.
+
+| Tool | Access | Summary |
+|---|---|---|
+| `o11y_dashboard-export` | read | Export dashboards |
+| `o11y_dashboard-info` | read | Get dashboard details |
+| `o11y_dashboard-list` | read | List dashboards |
+| `o11y_dashboard-revision-info` | read | Get dashboard revision details |
+| `o11y_dashboard-revision-list` | read | List dashboard revisions |
+| `o11y_dashboard-search` | read | Search dashboards |
+| `o11y_dashboard-trash-list` | read | List deleted dashboards in trash |
+| `o11y_dashboard-batch-delete` | write | Batch delete dashboards |
+| `o11y_dashboard-create` | write | Create a dashboard |
+| `o11y_dashboard-delete` | write | Delete a dashboard |
+| `o11y_dashboard-move` | write | Move a dashboard |
+| `o11y_dashboard-restore` | write | Restore a deleted dashboard |
+| `o11y_dashboard-save` | write | Batch save dashboards |
+| `o11y_dashboard-star` | write | Star a dashboard |
+| `o11y_dashboard-unstar` | write | Unstar a dashboard |
+| `o11y_dashboard-update` | write | Update a dashboard |
+
+## `observability-folders`
+
+Observability/Folders Open API operations.
+
+| Tool | Access | Summary |
+|---|---|---|
+| `o11y_folder-export` | read | Export folders |
+| `o11y_folder-info` | read | Get folder details |
+| `o11y_folder-list` | read | List folders |
+| `o11y_folder-batch-delete` | write | Batch delete folders |
+| `o11y_folder-create` | write | Create a folder |
+| `o11y_folder-delete` | write | Delete a folder |
+| `o11y_folder-move` | write | Move a folder |
+| `o11y_folder-save` | write | Batch save folders |
+| `o11y_folder-update` | write | Update a folder |
+
+## `observability-infrastructure`
+
+Observability/Infrastructure Open API operations.
+
+| Tool | Access | Summary |
+|---|---|---|
+| `o11y_infra-type-list` | read | List infrastructure object types |
+| `o11y_object-concept-query` | read | Query object golden concept |
+| `o11y_object-filter-value-list` | read | List object filter candidate values |
+| `o11y_object-info` | read | Get object details |
+| `o11y_object-k8s-container-list` | read | List Kubernetes containers |
+| `o11y_object-k8s-event-list` | read | List Kubernetes events |
+| `o11y_object-k8s-rollout-list` | read | List Kubernetes rollouts |
+| `o11y_object-list` | read | List objects |
+| `o11y_object-member-list` | read | List cluster members |
+| `o11y_object-metrics` | read | Inspect object metric series stats |
+| `o11y_object-overview` | read | Get object troubleshooting overview |
+| `o11y_object-process-list` | read | List host processes |
+| `o11y_object-process-series` | read | Get process CPU and memory series |
+| `o11y_object-service-list` | read | List services on an object |
+| `o11y_semantics-equivalence-list` | read | List semantic equivalence mappings |
+| `o11y_semantics-pack-list` | read | List semantic content packs |
+
+## `observability-ingestion`
+
+Observability/Ingestion Open API operations.
+
+| Tool | Access | Summary |
+|---|---|---|
+| `o11y_collector-distribution` | read | Get collector distribution metadata |
+| `o11y_collector-info` | read | Get collector details |
+| `o11y_collector-list` | read | List collectors |
+| `o11y_collector-upgrade-info` | read | Get collector auto-upgrade settings |
+| `o11y_credential-info` | read | Get write credential metadata |
+| `o11y_credential-list` | read | List write credentials |
+| `o11y_diagnostic-tools` | read | List available live diagnostic tools |
+| `o11y_ingest-diagnostic-list` | read | List ingestion diagnostics |
+| `o11y_ingest-diagnostic-object-list` | read | List object-level ingestion diagnostics |
+| `o11y_ingest-source-list` | read | List ingestion sources |
+| `o11y_process-usage-list` | read | List host process snapshot usage |
+| `o11y_usage-daily-info` | read | Get daily write usage and caps |
+| `o11y_usage-list` | read | List metric usage |
+| `o11y_collector-upgrade-update` | write | Update collector auto-upgrade settings |
+| `o11y_diagnostic-run` | write | Run a live diagnostic tool |
+| `o11y_usage-daily-cap-update` | write | Update daily write cap |
+
+## `observability-integrations`
+
+Observability/Integrations Open API operations.
+
+| Tool | Access | Summary |
+|---|---|---|
+| `o11y_integration-dashboard-info` | read | Get built-in integration dashboard |
+| `o11y_integration-info` | read | Get integration details |
+| `o11y_integration-list` | read | List integrations |
+| `o11y_integration-log-parsing-info` | read | Get built-in log parsing pack |
+| `o11y_integration-log-parsing-list` | read | List built-in log parsing packs |
+| `o11y_integration-setup-render` | read | Render integration setup instructions |
+| `o11y_integration-install` | write | Install an integration |
+| `o11y_integration-log-parsing-update` | write | Enable or disable built-in log parsing |
+| `o11y_integration-uninstall` | write | Uninstall an integration |
+
+## `observability-logs`
+
+Observability/Logs Open API operations.
+
+| Tool | Access | Summary |
+|---|---|---|
+| `o11y_log-aggregate` | read | Aggregate logs |
+| `o11y_log-calculated-to-parse-rule` | read | Convert calculated field to parse rule |
+| `o11y_log-context` | read | Get log context |
+| `o11y_log-export-task-info` | read | Get log export task |
+| `o11y_log-export-task-list` | read | List log export tasks |
+| `o11y_log-facet-key-list` | read | List log facet keys |
+| `o11y_log-facet-range` | read | Get numeric log facet range |
+| `o11y_log-facet-value-list` | read | List log facet values |
+| `o11y_log-histogram` | read | Get log histogram |
+| `o11y_log-list` | read | List logs |
+| `o11y_log-pattern-info` | read | Inspect log pattern |
+| `o11y_log-pattern-list` | read | List log patterns |
+| `o11y_log-pattern-simulate` | read | Simulate exclusion rule on patterns |
+| `o11y_log-restricted-dataset-info` | read | Get restricted datasets |
+| `o11y_log-restricted-dataset-member` | read | Check member restricted-dataset access |
+| `o11y_log-usage-list` | read | List log usage |
+| `o11y_log-export-task-cancel` | write | Cancel log export task |
+| `o11y_log-export-task-create` | write | Create log export task |
+| `o11y_log-restricted-dataset-update` | write | Update restricted datasets |
+
+## `observability-metrics`
+
+Observability/Metrics Open API operations.
+
+| Tool | Access | Summary |
+|---|---|---|
+| `o11y_api-v1-label-name-values` | read | List label values |
+| `o11y_api-v1-labels` | read | List label names |
+| `o11y_api-v1-metadata` | read | Get metric metadata |
+| `o11y_api-v1-query` | read | Instant PromQL query |
+| `o11y_api-v1-query-exemplars` | read | Query exemplars |
+| `o11y_api-v1-query-range` | read | Range PromQL query |
+| `o11y_api-v1-series` | read | Find matching series |
+| `o11y_api-v1-status-buildinfo` | read | Get Prometheus build info |
+| `o11y_metric-catalog-list` | read | List metric catalog |
+| `o11y_metric-pipeline-info` | read | Get metric pipeline |
+| `o11y_metric-pipeline-match` | read | Test metric pipeline match |
+| `o11y_metric-retention-info` | read | Get metric retention |
+| `o11y_metric-series-breakdown` | read | Break down metric series |
+| `o11y_metric-series-usage` | read | Get active series usage |
+| `o11y_metric-pipeline-update` | write | Update metric pipeline |
+| `o11y_metric-retention-update` | write | Update metric retention |
+
+## `observability-pipelines`
+
+Observability/Pipelines Open API operations.
+
+| Tool | Access | Summary |
+|---|---|---|
+| `o11y_pipeline-compare` | read | Compare pipeline changeset |
+| `o11y_pipeline-derive-check` | read | Pre-check derived metrics |
+| `o11y_pipeline-export` | read | Export pipeline configuration |
+| `o11y_pipeline-hint-list` | read | List pipeline hints |
+| `o11y_pipeline-info` | read | Get pipeline info and quotas |
+| `o11y_pipeline-log-format-info` | read | Get built-in log format detail |
+| `o11y_pipeline-log-format-list` | read | List built-in log formats |
+| `o11y_pipeline-match` | read | Match pipelines by scope |
+| `o11y_pipeline-object-info` | read | Get pipeline object detail |
+| `o11y_pipeline-object-list` | read | List pipeline objects |
+| `o11y_pipeline-overview` | read | Get pipeline overview |
+| `o11y_pipeline-revision-info` | read | Get pipeline revision detail |
+| `o11y_pipeline-revision-list` | read | List pipeline object revisions |
+| `o11y_pipeline-sample` | read | Sample recent logs or spans |
+| `o11y_pipeline-stats-list` | read | List pipeline hourly stats |
+| `o11y_pipeline-trial` | read | Trial run pipeline configuration |
+| `o11y_pipeline-trial-object` | read | Trial run single pipeline object |
+| `o11y_pipeline-batch-delete` | write | Batch delete pipelines or derives |
+| `o11y_pipeline-changeset-apply` | write | Apply pipeline changeset |
+| `o11y_pipeline-save` | write | Batch save pipeline documents |
+
+## `observability-services`
+
+Observability/Services Open API operations.
+
+| Tool | Access | Summary |
+|---|---|---|
+| `o11y_service-info` | read | Get service overview |
+| `o11y_service-list` | read | List services |
+| `o11y_service-map` | read | Get service map |
+| `o11y_service-pod-list` | read | List service pods |
+| `o11y_service-star-list` | read | List starred services |
+| `o11y_service-star` | write | Star or unstar a service |
+
+## `observability-slos`
+
+Observability/SLOs Open API operations.
+
+| Tool | Access | Summary |
+|---|---|---|
+| `o11y_slo-info` | read | Get SLO details |
+| `o11y_slo-list` | read | List SLOs |
+| `o11y_slo-status` | read | Get SLO runtime status |
+| `o11y_slo-create` | write | Create an SLO |
+| `o11y_slo-delete` | write | Delete an SLO |
+| `o11y_slo-update` | write | Update an SLO |
+
+## `observability-sql`
+
+Observability/SQL Open API operations.
+
+| Tool | Access | Summary |
+|---|---|---|
+| `o11y_event-calculated-to-sql-alert` | read | Convert query to SQL alert draft |
+| `o11y_event-sql-query` | read | Run event SQL query |
+| `o11y_event-sql-schema` | read | Get event SQL schema |
+| `o11y_sql-library-info` | read | Get saved SQL query |
+| `o11y_sql-library-list` | read | List saved SQL queries |
+| `o11y_sql-library-delete` | write | Delete saved SQL query |
+| `o11y_sql-library-save` | write | Save SQL query |
+| `o11y_sql-library-star` | write | Star or unstar SQL query |
+| `o11y_sql-library-transfer` | write | Transfer saved SQL query |
+
+## `observability-traces`
+
+Observability/Traces Open API operations.
+
+| Tool | Access | Summary |
+|---|---|---|
+| `o11y_trace-info` | read | Get trace waterfall |
+| `o11y_trace-logs` | read | Get trace logs |
+| `o11y_trace-service-breakdown` | read | Get service latency breakdown |
+| `o11y_trace-service-change-list` | read | List service deploy markers |
+| `o11y_trace-service-compare` | read | Compare service error or slow attributes |
+| `o11y_trace-service-downstream-list` | read | List service downstream dependencies |
+| `o11y_trace-service-red` | read | Get service RED metrics |
+| `o11y_trace-service-upstream-list` | read | List service upstream callers |
+| `o11y_trace-span-aggregate` | read | Aggregate spans |
+| `o11y_trace-span-facet-key-list` | read | List span facet keys |
+| `o11y_trace-span-facet-range` | read | Get numeric span facet range |
+| `o11y_trace-span-facet-value-list` | read | List span facet values |
+| `o11y_trace-span-histogram` | read | Get span count histogram |
+| `o11y_trace-span-info` | read | Get span details |
+| `o11y_trace-span-list` | read | List spans |
+| `o11y_trace-usage-list` | read | List trace ingestion usage |
+
 ## `oncall-alert-enrichment`
 
 On-call/Alert enrichment Open API operations.
@@ -335,6 +619,7 @@ On-call/Analytics Open API operations.
 |---|---|---|
 | `insight_account` | read | Get account-level insight |
 | `insight_alert-topk-by-label` | read | Get top-K alerts grouped by check or resource |
+| `insight_breakdown` | read | Get incident breakdown |
 | `insight_channel` | read | Get channel insight |
 | `insight_incident-list` | read | List insight incidents |
 | `insight_responder` | read | Get responder insight |
@@ -794,6 +1079,9 @@ RUM/Issues Open API operations.
 |---|---|---|
 | `rum_issue-info` | read | Get issue detail |
 | `rum_issue-list` | read | List issues |
+| `rum_issue-note-list` | read | List issue notes |
+| `rum_issue-note-create` | write | Create issue note |
+| `rum_issue-note-delete` | write | Delete issue note |
 | `rum_issue-update` | write | Update issue |
 
 ## `rum-resources`
