@@ -9,4 +9,7 @@ Enable with `toolsets=rum-issues`, `toolsets=rum` (the whole product) or `toolse
 |---|---|---|---|
 | `rum_issue-info` | read |  | Retrieve full details of a single issue by `issue_id`. |
 | `rum_issue-list` | read | since/until | Return a paginated list of RUM error tracking issues matching the given filters. |
+| `rum_issue-note-create` | write |  | Add a note recording how an issue is being handled. |
+| `rum_issue-note-delete` | write |  | Delete a note written on an issue. |
+| `rum_issue-note-list` | read |  | Return an issue's notes, newest first. |
 | `rum_issue-update` | write |  | Update the status or suspected cause of an issue. |

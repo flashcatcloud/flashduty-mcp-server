@@ -9,6 +9,7 @@ Enable with `toolsets=oncall-analytics`, `toolsets=oncall` (the whole product) o
 |---|---|---|---|
 | `insight_account` | read | since/until | Return incident and alert metrics for the whole account, one row per time bucket. |
 | `insight_alert-topk-by-label` | read | since/until | Return the top-K alert groups aggregated either by `check` or by `resource` label over the specified time range. |
+| `insight_breakdown` | read | since/until | Aggregate incidents into progress, severity, closed-by, hours, SLA and hour-of-week buckets. |
 | `insight_channel` | read | since/until | Return incident and alert metrics grouped by channel, one row per channel per time bucket. |
 | `insight_incident-list` | read | since/until | Return a paged list of incidents with per-incident handling metrics used by the analytics dashboard. |
 | `insight_responder` | read | since/until | Return per-responder incident handling metrics, one row per responder per time bucket. |
