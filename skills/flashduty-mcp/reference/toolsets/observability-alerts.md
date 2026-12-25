@@ -13,7 +13,7 @@ Enable with `toolsets=observability-alerts`, `toolsets=observability` (the whole
 | `o11y_alert-instance-close` | write |  | Manually close an active alert instance and emit a recovery event with close reason manual. |
 | `o11y_alert-instance-info` | read |  | Retrieve details of an alert instance including rendered annotations, sample, investigation links, recent lifecycles, and events. |
 | `o11y_alert-instance-list` | read |  | List alert instances ordered by alert_key with optional rule_id, status, severity filters and cursor pagination. |
-| `o11y_alert-instance-series` | read |  | Fetch the evaluated time series for a single alert instance across metric, log, trace, service, or SQL rules. |
+| `o11y_alert-instance-series` | read | since/until | Fetch the evaluated time series for a single alert instance across metric, log, trace, service, or SQL rules. |
 | `o11y_alert-object-firing-list` | read |  | List infrastructure objects of a given type that currently have firing alert instances, sorted by severity and count. |
 | `o11y_alert-object-instance-list` | read |  | List firing alert instances and ended alert lifecycles over the last 30 days for a specific infrastructure object. |
 | `o11y_alert-object-summary` | read |  | Batch count firing alert instances grouped by severity for up to 1000 infrastructure objects. |
@@ -32,7 +32,7 @@ Enable with `toolsets=observability-alerts`, `toolsets=observability` (the whole
 | `o11y_alert-rule-import` | write |  | Import Prometheus or Nightingale rule definitions into a folder. Supports dry_run preflight estimation and explicit target updates. |
 | `o11y_alert-rule-info` | read |  | Retrieve an alert rule definition by rule_id. |
 | `o11y_alert-rule-list` | read |  | List alert rules with status and firing statistics, supporting folder, search, type, enabled, state filters, sorting, and cursor pagination. |
-| `o11y_alert-rule-preview` | read |  | Preview an unsaved alert rule by charting top groups over a recent window and running an alert state-machine replay. |
+| `o11y_alert-rule-preview` | read | since/until | Preview an unsaved alert rule by charting top groups over a recent window and running an alert state-machine replay. |
 | `o11y_alert-rule-revision-info` | read |  | Retrieve the full rule snapshot for a specific retained revision version. |
 | `o11y_alert-rule-revision-list` | read |  | List up to 50 retained revisions of an alert rule, newest first, without full spec bodies. |
 | `o11y_alert-rule-sql-columns` | read |  | Probe a read-only SQL query over a 60s window (LIMIT 1) and return raw column types plus groupable/numeric eligibility. |

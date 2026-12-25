@@ -7,19 +7,19 @@ Enable with `toolsets=observability-infrastructure`, `toolsets=observability` (t
 
 | Tool | Access | Window | Description |
 |---|---|---|---|
-| `o11y_infra-type-list` | read |  | Return built-in and installed infrastructure object types grouped by category, with optional account-wide abnormal summaries. |
-| `o11y_object-concept-query` | read |  | Render the PromQL query and evaluate the current value of one golden metric concept for a specific object. |
-| `o11y_object-filter-value-list` | read |  | Enumerate observed filter values and object counts for Kubernetes object lists. |
-| `o11y_object-info` | read |  | Return detailed metadata, status, health, golden metrics, attributes, signals, and relations for a single object. |
-| `o11y_object-k8s-container-list` | read |  | Return container readiness, restart counts, images, and waiting or termination reasons for a pod or workload. |
-| `o11y_object-k8s-event-list` | read |  | Return deduplicated Kubernetes events for a cluster, node, workload, or pod, ordered newest first. |
-| `o11y_object-k8s-rollout-list` | read |  | Return revision changes, image diffs, rollback flags, and rollout statuses for a Kubernetes workload. |
-| `o11y_object-list` | read |  | List infrastructure objects or services with filtering, golden metric columns, health status, and optional attention summary. |
-| `o11y_object-member-list` | read |  | List members reported by a cluster object and link each member to its collected instance object when available. |
+| `o11y_infra-type-list` | read | since/until | Return built-in and installed infrastructure object types grouped by category, with optional account-wide abnormal summaries. |
+| `o11y_object-concept-query` | read | since/until | Render the PromQL query and evaluate the current value of one golden metric concept for a specific object. |
+| `o11y_object-filter-value-list` | read | since/until | Enumerate observed filter values and object counts for Kubernetes object lists. |
+| `o11y_object-info` | read | since/until | Return detailed metadata, status, health, golden metrics, attributes, signals, and relations for a single object. |
+| `o11y_object-k8s-container-list` | read | since/until | Return container readiness, restart counts, images, and waiting or termination reasons for a pod or workload. |
+| `o11y_object-k8s-event-list` | read | since/until | Return deduplicated Kubernetes events for a cluster, node, workload, or pod, ordered newest first. |
+| `o11y_object-k8s-rollout-list` | read | since/until | Return revision changes, image diffs, rollback flags, and rollout statuses for a Kubernetes workload. |
+| `o11y_object-list` | read | since/until | List infrastructure objects or services with filtering, golden metric columns, health status, and optional attention summary. |
+| `o11y_object-member-list` | read | since/until | List members reported by a cluster object and link each member to its collected instance object when available. |
 | `o11y_object-metrics` | read |  | Return metric names or series/label cardinality statistics observed today (UTC) for an object. |
-| `o11y_object-overview` | read |  | Aggregate object details, golden metrics, firing alerts, and applicable events, rollouts, services, and caller services. |
+| `o11y_object-overview` | read | since/until | Aggregate object details, golden metrics, firing alerts, and applicable events, rollouts, services, and caller services. |
 | `o11y_object-process-list` | read |  | Return a host process snapshot including running processes, recently exited processes, and matched tracing services. |
-| `o11y_object-process-series` | read |  | Return bucketed CPU share and peak resident memory series for one host process over a time window. |
-| `o11y_object-service-list` | read |  | List tracing services running on a host or Kubernetes workload, ordered by stored span count with overall RED and version summaries. |
+| `o11y_object-process-series` | read | since/until | Return bucketed CPU share and peak resident memory series for one host process over a time window. |
+| `o11y_object-service-list` | read | since/until | List tracing services running on a host or Kubernetes workload, ordered by stored span count with overall RED and version summaries. |
 | `o11y_semantics-equivalence-list` | read |  | Return metric equivalence rows mapping source-specific metric names and units to canonical semantic concepts. |
 | `o11y_semantics-pack-list` | read |  | Return loaded semantic content packs including identity rules, expected metrics, and golden metric definitions. |
