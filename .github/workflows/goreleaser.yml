@@ -36,6 +36,16 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Package and upload Flashduty MCP agent skill archive
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ github.ref_name }}
+        run: |
+          set -eu
+          zip_name="flashduty-mcp-skill-${VERSION}.zip"
+          (cd skills && zip -r "../dist/${zip_name}" flashduty-mcp -x '*.DS_Store' '*/__MACOSX/*')
+          gh release upload "${VERSION}" "dist/${zip_name}" --clobber
+
       - name: Generate signed build provenance attestations for workflow artifacts
         uses: actions/attest-build-provenance@v2
         with:
@@ -43,3 +53,36 @@ jobs:
             dist/*.tar.gz
             dist/*.zip
             dist/*.txt
+
+      - name: Set up Node.js for ClawHub publish
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Publish skill to ClawHub
+        env:
+          CLAWHUB_TOKEN: ${{ secrets.CLAWHUB_TOKEN }}
+          VERSION: ${{ github.ref_name }}
+        run: |
+          set -eu
+          if [ -z "${CLAWHUB_TOKEN:-}" ]; then
+            echo "CLAWHUB_TOKEN not configured. Skipping ClawHub skill publish."
+            exit 0
+          fi
+          pkg_version="${VERSION#v}"
+          claw_tag="latest"
+          case "${pkg_version}" in
+            *-*) claw_tag="prerelease" ;;
+          esac
+          npm install -g clawhub
+          clawhub --no-input login --token "${CLAWHUB_TOKEN}"
+          clawhub --no-input skill publish skills/flashduty-mcp \
+            --slug flashduty-mcp \
+            --name "Flashduty MCP" \
+            --version "${pkg_version}" \
+            --changelog "Release ${VERSION}" \
+            --tags "${claw_tag}" \
+            --source-repo "flashcatcloud/flashduty-mcp-server" \
+            --source-commit "${GITHUB_SHA}" \
+            --source-ref "${VERSION}" \
+            --source-path "skills/flashduty-mcp"
