@@ -21,7 +21,7 @@ const DefaultIncidentWindow = 30 * 24 * time.Hour
 // stale training data and silently query the wrong year — see the three
 // failure modes documented at
 // https://github.com/flashcatcloud/flashduty-mcp-server/pull/50.
-const timeArgGuidance = "PREFER relative durations like \"24h\", \"7d\", \"30m\" — they are anchored " +
+const timeArgGuidance = "PREFER relative durations like \"24h\", \"7d\", \"30m\" (append \"/h\" or \"/d\" for UTC hour/day alignment, e.g. \"24h/h\", \"now/h\") — they are anchored " +
 	"to server time and immune to your training-data cutoff. " +
 	"Use absolute dates (\"2026-04-01\" or \"2026-04-01 10:00:00\") ONLY when " +
 	"the user explicitly asked for a specific calendar date; double-check the " +
