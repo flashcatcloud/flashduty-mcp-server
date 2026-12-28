@@ -5,7 +5,7 @@ go 1.26.0
 require (
 	github.com/bluele/gcache v0.0.2
 	github.com/flashcatcloud/go-flashduty v0.30.1
-	github.com/google/jsonschema-go v0.4.3
+	github.com/google/jsonschema-go v0.4.4
 	github.com/modelcontextprotocol/go-sdk v1.9.1-0.20261204162938-e3114cbc2913
 	github.com/spf13/cobra v1.10.2
 	github.com/spf13/viper v1.20.1
