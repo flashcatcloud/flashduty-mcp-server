@@ -49,6 +49,13 @@ func TestParse(t *testing.T) {
 		{name: "rfc3339 utc Z", input: "2026-05-29T00:00:00Z", wantExact: time.Date(2026, 5, 29, 0, 0, 0, 0, time.UTC).Unix(), exactMatch: true},
 		{name: "rfc3339nano fractional", input: "2026-05-29T00:00:00.5+08:00", wantExact: time.Date(2026, 5, 29, 0, 0, 0, 0, time.FixedZone("", 8*3600)).Unix(), exactMatch: true},
 		{name: "datetime T no tz local", input: "2026-05-29T14:00:00", wantExact: time.Date(2026, 5, 29, 14, 0, 0, 0, time.Local).Unix(), exactMatch: true},
+		// UTC alignment suffixes "/h" and "/d" for bucket-aligned endpoints (e.g. usage lists).
+		{name: "now aligned hour", input: "now/h", wantExact: time.Unix(now, 0).UTC().Truncate(time.Hour).Unix(), exactMatch: true},
+		{name: "24h aligned hour", input: "24h/h", wantExact: time.Unix(now-86400, 0).UTC().Truncate(time.Hour).Unix(), exactMatch: true},
+		{name: "7d aligned day", input: "7d/d", wantExact: time.Unix(now-7*86400, 0).UTC().Truncate(24 * time.Hour).Unix(), exactMatch: true},
+		{name: "rfc3339 aligned hour", input: "2026-05-29T14:37:12Z/h", wantExact: time.Date(2026, 5, 29, 14, 0, 0, 0, time.UTC).Unix(), exactMatch: true},
+		{name: "rfc3339 aligned day", input: "2026-05-29T14:37:12Z/d", wantExact: time.Date(2026, 5, 29, 0, 0, 0, 0, time.UTC).Unix(), exactMatch: true},
+		{name: "unix aligned hour", input: "1712001234/h", wantExact: time.Unix(1712001234, 0).UTC().Truncate(time.Hour).Unix(), exactMatch: true},
 	}
 
 	for _, tc := range tests {

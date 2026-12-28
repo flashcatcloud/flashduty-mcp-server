@@ -812,6 +812,21 @@ On-call/Licenses Open API operations.
 | `oncall_license-list` | read | List On-call licenses |
 | `oncall_license-request-info` | read | Get your License state |
 
+## `oncall-maintenance-windows`
+
+On-call/Maintenance windows Open API operations.
+
+| Tool | Access | Summary |
+|---|---|---|
+| `maintenance_window-info` | read | Get maintenance window detail |
+| `maintenance_window-list` | read | List maintenance windows |
+| `maintenance_window-create` | write | Create maintenance window |
+| `maintenance_window-delete` | write | Delete maintenance window |
+| `maintenance_window-end-early` | write | End maintenance window early |
+| `maintenance_window-extend` | write | Extend maintenance window |
+| `maintenance_window-purge-expired` | write | Purge expired maintenance windows |
+| `maintenance_window-update` | write | Update maintenance window |
+
 ## `oncall-notification-templates`
 
 On-call/Notification templates Open API operations.

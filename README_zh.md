@@ -150,13 +150,13 @@ total: 2
 <!-- BEGIN GENERATED TOOLSETS (go test ./pkg/flashduty -run TestToolDocs -update) -->
 | Name | Tools | Contents |
 |---|---|---|
-| `full` | 649 (365 read, 284 write) | Every toolset |
+| `full` | 657 (367 read, 290 write) | Every toolset |
 | `core` | 23 (17 read, 6 write) | The curated tools, the default (the toolsets incidents, alerts, changes, status_page, users, channels, fields, templates) |
 | `all` | 23 (17 read, 6 write) | Same as core |
 | `ai-sre` | 59 (26 read, 33 write) | Every AI SRE Open API operation (the ai-sre-* toolsets) |
 | `monitors` | 46 (28 read, 18 write) | Every Monitors Open API operation (the monitors-* toolsets) |
 | `observability` | 192 (141 read, 51 write) | Every Observability Open API operation (the observability-* toolsets) |
-| `oncall` | 217 (90 read, 127 write) | Every On-call Open API operation (the oncall-* toolsets) |
+| `oncall` | 225 (92 read, 133 write) | Every On-call Open API operation (the oncall-* toolsets) |
 | `platform` | 28 (13 read, 15 write) | Every Platform Open API operation (the platform-* toolsets) |
 | `rum` | 84 (50 read, 34 write) | Every RUM Open API operation (the rum-* toolsets) |
 | `incidents` | 8 (4 read, 4 write) | Incident lifecycle management tools |
@@ -204,6 +204,7 @@ total: 2
 | `oncall-incidents` | 56 (17 read, 39 write) | On-call/Incidents Open API operations |
 | `oncall-integrations` | 13 (6 read, 7 write) | On-call/Integrations Open API operations |
 | `oncall-licenses` | 2 (2 read, 0 write) | On-call/Licenses Open API operations |
+| `oncall-maintenance-windows` | 8 (2 read, 6 write) | On-call/Maintenance windows Open API operations |
 | `oncall-notification-templates` | 6 (3 read, 3 write) | On-call/Notification templates Open API operations |
 | `oncall-schedules` | 9 (6 read, 3 write) | On-call/Schedules Open API operations |
 | `oncall-status-pages` | 29 (9 read, 20 write) | On-call/Status pages Open API operations |

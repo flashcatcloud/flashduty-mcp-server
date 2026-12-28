@@ -14,6 +14,7 @@ import (
 //     Interpreted as "now minus duration"
 //   - Future duration with "+" prefix: "+24h", "+7d"
 //     Interpreted as "now plus duration"
+//   - Optional UTC alignment suffix "/h" (hour) or "/d" (day): "now/h", "24h/h", "7d/d"
 //   - Day shorthand: "7d", "30d" — converted to hours automatically
 //   - Date: "2026-04-01" (parsed as local midnight)
 //   - Datetime: "2026-04-01 10:00:00" or "2026-04-01T10:00:00" (parsed as local time)
@@ -22,8 +23,24 @@ import (
 //     "1712000000000" (13 or more digits, converted to seconds)
 func Parse(s string) (int64, error) {
 	s = strings.TrimSpace(s)
+	var truncateUnit time.Duration
+	switch {
+	case strings.HasSuffix(s, "/h"):
+		truncateUnit = time.Hour
+		s = strings.TrimSuffix(s, "/h")
+	case strings.HasSuffix(s, "/d"):
+		truncateUnit = 24 * time.Hour
+		s = strings.TrimSuffix(s, "/d")
+	}
+	align := func(sec int64) int64 {
+		if truncateUnit == 0 {
+			return sec
+		}
+		return time.Unix(sec, 0).UTC().Truncate(truncateUnit).Unix()
+	}
+
 	if s == "" || s == "now" {
-		return time.Now().Unix(), nil
+		return align(time.Now().Unix()), nil
 	}
 
 	future := false
@@ -39,9 +56,9 @@ func Parse(s string) (int64, error) {
 			return 0, fmt.Errorf("negative duration %q is not supported", s)
 		}
 		if future {
-			return time.Now().Add(d).Unix(), nil
+			return align(time.Now().Add(d).Unix()), nil
 		}
-		return time.Now().Add(-d).Unix(), nil
+		return align(time.Now().Add(-d).Unix()), nil
 	}
 
 	// Try RFC3339 / ISO8601 with an explicit timezone first. This is the
@@ -51,29 +68,29 @@ func Parse(s string) (int64, error) {
 	// offset ("Z" or "+08:00").
 	for _, layout := range []string{time.RFC3339Nano, time.RFC3339} {
 		if t, err := time.Parse(layout, s); err == nil {
-			return t.Unix(), nil
+			return align(t.Unix()), nil
 		}
 	}
 
 	if t, err := time.ParseInLocation("2006-01-02", s, time.Local); err == nil {
-		return t.Unix(), nil
+		return align(t.Unix()), nil
 	}
 
 	// Datetime without timezone, space- or "T"-separated → local time.
 	for _, layout := range []string{"2006-01-02 15:04:05", "2006-01-02T15:04:05"} {
 		if t, err := time.ParseInLocation(layout, s, time.Local); err == nil {
-			return t.Unix(), nil
+			return align(t.Unix()), nil
 		}
 	}
 
 	if ts, err := strconv.ParseInt(s, 10, 64); err == nil && ts > 1000000000 {
 		if ts >= minUnixMillis {
-			return ts / 1000, nil
+			return align(ts / 1000), nil
 		}
-		return ts, nil
+		return align(ts), nil
 	}
 
-	return 0, fmt.Errorf("unable to parse time %q: expected duration (24h), RFC3339 (2006-01-02T15:04:05Z07:00), date (2006-01-02), datetime (2006-01-02 15:04:05), or unix timestamp (seconds or milliseconds)", s)
+	return 0, fmt.Errorf("unable to parse time %q: expected duration (24h, 24h/h), RFC3339 (2006-01-02T15:04:05Z07:00), date (2006-01-02), datetime (2006-01-02 15:04:05), or unix timestamp (seconds or milliseconds)", s)
 }
 
 // minUnixMillis is the smallest 13-digit number. A Unix timestamp that long is
