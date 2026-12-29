@@ -11,6 +11,7 @@ import (
 	"maps"
 	"net"
 	"net/http"
+	"net/netip"
 	"os"
 	"os/signal"
 	"runtime/debug"
@@ -414,6 +415,12 @@ type HTTPServerConfig struct {
 	// Port to listen on
 	Port string
 
+	// TrustProxy honors X-Forwarded-Host and X-Forwarded-Proto headers from a
+	// reverse proxy when deriving the public origin for OAuth metadata.
+	// Disabled by default so untrusted clients cannot spoof forwarded headers
+	// when a proxy does not strip or overwrite them.
+	TrustProxy bool
+
 	// OutputFormat specifies the format for tool results (json or toon)
 	OutputFormat string
 
@@ -507,24 +514,138 @@ func httpContextFunc(ctx context.Context, r *http.Request, defaultBaseURL string
 	return ContextWithConfig(ctx, buildHTTPRequestConfig(r, defaultBaseURL, false, slog.Default()))
 }
 
-// requestOrigin returns the scheme and host the client used to reach this
-// server, honoring X-Forwarded-Proto/X-Forwarded-Host set by a reverse proxy.
-func requestOrigin(r *http.Request) string {
-	host := r.Host
-	if fwdHost := firstHeaderValue(r, "X-Forwarded-Host"); fwdHost != "" {
-		host = fwdHost
+// requestOrigin returns the validated scheme and host the client used to reach
+// this server. Forwarded headers (X-Forwarded-Host, X-Forwarded-Proto) are only
+// honored when trustProxy is true; otherwise they are ignored. Returns ("", false)
+// when no syntactically valid host is available.
+func requestOrigin(r *http.Request, trustProxy bool) (string, bool) {
+	var host string
+	if trustProxy {
+		host = forwardedHost(r)
 	}
-	return requestScheme(r, host) + "://" + host
+	if host == "" {
+		if !isValidHost(r.Host) {
+			return "", false
+		}
+		host = r.Host
+	}
+	return requestScheme(r, host, trustProxy) + "://" + host, true
 }
 
-// requestScheme trusts X-Forwarded-Proto when it names http or https. Without
-// it (a TLS-terminating load balancer that does not set the header), only a
-// loopback host is plain http: MCP clients require https for any other
-// authorization target, so the public resource is https.
-func requestScheme(r *http.Request, host string) string {
-	switch proto := strings.ToLower(firstHeaderValue(r, "X-Forwarded-Proto")); proto {
-	case "http", "https":
-		return proto
+// forwardedHost returns the X-Forwarded-Host value when exactly one header
+// entry is present and it passes strict host validation. Multiple header lines,
+// comma-separated host lists, and malformed values are rejected so the caller
+// falls back to r.Host.
+func forwardedHost(r *http.Request) string {
+	vals := r.Header.Values("X-Forwarded-Host")
+	if len(vals) != 1 {
+		return ""
+	}
+	host := strings.Trim(vals[0], " \t")
+	if !isValidHost(host) {
+		return ""
+	}
+	return host
+}
+
+// isValidHost reports whether host is a valid RFC 3986 authority host with an
+// optional numeric port (DNS hostname, IPv4, or bracketed IPv6). It rejects
+// paths, query strings, fragments, userinfo, quotes, whitespace, control
+// characters, comma-separated values, and invalid ports.
+func isValidHost(host string) bool {
+	if host == "" {
+		return false
+	}
+	if strings.HasPrefix(host, "[") {
+		closeIdx := strings.IndexByte(host, ']')
+		if closeIdx < 0 {
+			return false
+		}
+		ipStr := host[1:closeIdx]
+		rest := host[closeIdx+1:]
+		if rest != "" {
+			if rest[0] != ':' || !isValidPort(rest[1:]) {
+				return false
+			}
+		}
+		addr, err := netip.ParseAddr(ipStr)
+		return err == nil && addr.Is6() && addr.Zone() == ""
+	}
+
+	hostname := host
+	if colonIdx := strings.IndexByte(host, ':'); colonIdx >= 0 {
+		hostname = host[:colonIdx]
+		if !isValidPort(host[colonIdx+1:]) {
+			return false
+		}
+	}
+	if hostname == "" {
+		return false
+	}
+	if addr, err := netip.ParseAddr(hostname); err == nil {
+		return addr.Is4()
+	}
+	return isValidDNSName(hostname)
+}
+
+func isValidPort(port string) bool {
+	if len(port) == 0 || len(port) > 5 || port[0] == '0' {
+		return false
+	}
+	n := 0
+	for i := 0; i < len(port); i++ {
+		c := port[i]
+		if c < '0' || c > '9' {
+			return false
+		}
+		n = n*10 + int(c-'0')
+	}
+	return n >= 1 && n <= 65535
+}
+
+func isValidDNSName(name string) bool {
+	name = strings.TrimSuffix(name, ".")
+	if len(name) == 0 || len(name) > 253 {
+		return false
+	}
+	labels := strings.Split(name, ".")
+	for _, label := range labels {
+		if len(label) == 0 || len(label) > 63 {
+			return false
+		}
+		for i := 0; i < len(label); i++ {
+			c := label[i]
+			isAlphaNum := (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')
+			if !isAlphaNum && c != '-' {
+				return false
+			}
+			if (i == 0 || i == len(label)-1) && c == '-' {
+				return false
+			}
+		}
+	}
+	// Valid IPv4 addresses are matched before this check; reject all-numeric
+	// final labels (such as out-of-range dotted quads or decimal IP forms).
+	last := labels[len(labels)-1]
+	for i := 0; i < len(last); i++ {
+		if last[i] < '0' || last[i] > '9' {
+			return true
+		}
+	}
+	return false
+}
+
+// requestScheme derives the public scheme for host. When trustProxy is true,
+// X-Forwarded-Proto is honored when it names http or https. Without it (a
+// TLS-terminating load balancer that does not set the header, or when
+// trustProxy is false), only a loopback host is plain http: MCP clients require
+// https for any other authorization target, so the public resource is https.
+func requestScheme(r *http.Request, host string, trustProxy bool) string {
+	if trustProxy {
+		switch proto := strings.ToLower(firstHeaderValue(r, "X-Forwarded-Proto")); proto {
+		case "http", "https":
+			return proto
+		}
 	}
 	if r.TLS != nil {
 		return "https"
@@ -534,10 +655,10 @@ func requestScheme(r *http.Request, host string) string {
 		hostname = h
 	}
 	hostname = strings.Trim(hostname, "[]")
-	if hostname == "localhost" {
+	if strings.EqualFold(strings.TrimSuffix(hostname, "."), "localhost") {
 		return "http"
 	}
-	if ip := net.ParseIP(hostname); ip != nil && ip.IsLoopback() {
+	if addr, err := netip.ParseAddr(hostname); err == nil && addr.Unmap().IsLoopback() {
 		return "http"
 	}
 	return "https"
@@ -547,16 +668,21 @@ func requestScheme(r *http.Request, host string) string {
 // header value, as appended by chained proxies.
 func firstHeaderValue(r *http.Request, name string) string {
 	v, _, _ := strings.Cut(r.Header.Get(name), ",")
-	return strings.TrimSpace(v)
+	return strings.Trim(v, " \t")
 }
 
 // requireCredential answers requests that carry no credential with 401 and a
 // WWW-Authenticate challenge pointing at the protected resource metadata
 // (RFC 9728 §5.1), which starts the MCP OAuth authorization flow.
-func requireCredential(next http.Handler) http.Handler {
+func requireCredential(path string, next http.Handler, trustProxy bool) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if extractCredential(r) == "" {
-			metadataURL := requestOrigin(r) + wellKnownProtectedResourcePath + r.URL.Path
+			origin, ok := requestOrigin(r, trustProxy)
+			if !ok {
+				http.Error(w, "invalid Host header", http.StatusBadRequest)
+				return
+			}
+			metadataURL := origin + wellKnownProtectedResourcePath + path
 			w.Header().Set("WWW-Authenticate", fmt.Sprintf("Bearer resource_metadata=%q", metadataURL))
 			http.Error(w, "missing credential: authenticate with OAuth or send Authorization: Bearer <app_key>", http.StatusUnauthorized)
 			return
@@ -568,10 +694,15 @@ func requireCredential(next http.Handler) http.Handler {
 // protectedResourceMetadataHandler serves RFC 9728 metadata for the MCP
 // endpoint at path. The resource identifier is derived from the request
 // origin; the authorization server is the Flashduty API base URL.
-func protectedResourceMetadataHandler(path, authorizationServer string) http.Handler {
+func protectedResourceMetadataHandler(path, authorizationServer string, trustProxy bool) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		origin, ok := requestOrigin(r, trustProxy)
+		if !ok {
+			http.Error(w, "invalid Host header", http.StatusBadRequest)
+			return
+		}
 		auth.ProtectedResourceMetadataHandler(&oauthex.ProtectedResourceMetadata{
-			Resource:             requestOrigin(r) + path,
+			Resource:             origin + path,
 			AuthorizationServers: []string{authorizationServer},
 		}).ServeHTTP(w, r)
 	})
@@ -579,13 +710,13 @@ func protectedResourceMetadataHandler(path, authorizationServer string) http.Han
 
 // newHTTPMux routes the MCP endpoints behind requireCredential and serves
 // their protected resource metadata. The root well-known path describes /mcp.
-func newHTTPMux(mcpHandler http.Handler, baseURL string) *http.ServeMux {
+func newHTTPMux(mcpHandler http.Handler, baseURL string, trustProxy bool) *http.ServeMux {
 	mux := http.NewServeMux()
 	for _, path := range []string{"/mcp", "/flashduty"} { // /flashduty is kept for backward compatibility
-		mux.Handle(path, requireCredential(mcpHandler))
-		mux.Handle(wellKnownProtectedResourcePath+path, protectedResourceMetadataHandler(path, baseURL))
+		mux.Handle(path, requireCredential(path, mcpHandler, trustProxy))
+		mux.Handle(wellKnownProtectedResourcePath+path, protectedResourceMetadataHandler(path, baseURL, trustProxy))
 	}
-	mux.Handle(wellKnownProtectedResourcePath, protectedResourceMetadataHandler("/mcp", baseURL))
+	mux.Handle(wellKnownProtectedResourcePath, protectedResourceMetadataHandler("/mcp", baseURL, trustProxy))
 	return mux
 }
 
@@ -634,7 +765,7 @@ func newHTTPHandler(cfg HTTPServerConfig, translator translations.TranslationHel
 		mcpHandler.ServeHTTP(w, r.WithContext(ContextWithConfig(ctx, reqCfg)))
 	})
 
-	return newHTTPMux(withRequestContext, defaultBaseURL), nil
+	return newHTTPMux(withRequestContext, defaultBaseURL, cfg.TrustProxy), nil
 }
 
 func RunHTTPServer(cfg HTTPServerConfig) error {
