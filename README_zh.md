@@ -102,6 +102,7 @@ Flashduty MCP Server 是 Flashduty 开放 API 的 [Model Context Protocol (MCP)]
 | `FLASHDUTY_LOG_FILE` | `--log-file` | stderr | 日志文件路径 |
 | `FLASHDUTY_ENABLE_COMMAND_LOGGING` | `--enable-command-logging` | `false` | 仅 stdio，用于调试：记录原始 JSON-RPC 流量，包括工具参数和结果及其中的密钥。不要在共享或生产环境开启 |
 | - | `--port` | `11310` | 仅 `http`：监听端口 |
+| `FLASHDUTY_TRUST_PROXY` | `--trust-proxy` | `false` | 仅 `http`：构造 OAuth 元数据 URL 时信任反向代理传入的 `X-Forwarded-Host` 和 `X-Forwarded-Proto`（仅在代理会剥离或覆盖客户端请求头时开启） |
 | - | `--export-translations` | `false` | 把工具描述写入 `flashduty-mcp-server-config.json`（见下文国际化） |
 | `TZ` | - | 系统默认 | 日志时间戳的时区，如 `Asia/Shanghai`。没有时区数据的容器回退到 `Asia/Shanghai` |
 

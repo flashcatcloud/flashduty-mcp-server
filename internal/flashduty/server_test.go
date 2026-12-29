@@ -190,66 +190,252 @@ func TestNewStreamableHTTPServer_Stateless(t *testing.T) {
 
 // newTestMux returns the HTTP routes with a stub MCP handler that records
 // whether a request got through.
-func newTestMux(baseURL string) (http.Handler, *bool) {
+func newTestMux(baseURL string, trustProxy bool) (http.Handler, *bool) {
 	reached := false
 	return newHTTPMux(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		reached = true
 		w.WriteHeader(http.StatusOK)
-	}), baseURL), &reached
+	}), baseURL, trustProxy), &reached
+}
+
+func TestIsValidHost(t *testing.T) {
+	t.Parallel()
+
+	valid := []string{
+		"mcp.flashduty.com",
+		"mcp.flashcat.cloud:443",
+		"localhost",
+		"localhost:11310",
+		"LOCALHOST:8080",
+		"mcp.example.com.",
+		"123.example.com",
+		"a-b.c-d.internal:8443",
+		"127.0.0.1",
+		"127.0.0.1:8080",
+		"10.0.0.1:11310",
+		"[::1]",
+		"[::1]:8080",
+		"[2001:db8::1]:443",
+		"[::ffff:127.0.0.1]:8080",
+		"example.com:1",
+		"example.com:65535",
+	}
+	for _, host := range valid {
+		assert.True(t, isValidHost(host), "expected valid host: %q", host)
+	}
+
+	invalid := []string{
+		"",
+		":8080",
+		"mcp.example.com:",
+		"mcp.example.com:0",
+		"mcp.example.com:080",
+		"mcp.example.com:65536",
+		"mcp.example.com:99999",
+		"mcp.example.com:abc",
+		"mcp.example.com:80:443",
+		"evil.com/phish#",
+		`evil.com" foo="bar`,
+		"evil.com@good.com",
+		"evil.com\r\nX-Injected: 1",
+		"evil.com\r\n",
+		"evil.com\x00",
+		"evil.com, mcp.flashduty.com",
+		"evil.com?foo=bar",
+		`evil.com\foo`,
+		"evil.com#frag",
+		" evil.com",
+		"evil.com ",
+		"evil com",
+		"-bad.example.com",
+		"bad-.example.com",
+		".example.com",
+		"example..com",
+		".",
+		"..",
+		"999.999.999.999",
+		"2130706433",
+		"0127.0.0.1",
+		"::1",
+		"[127.0.0.1]",
+		"[::1",
+		"[::1]:",
+		"[::1]extra",
+		"[::1]/path",
+		"[fe80::1%eth0]",
+		strings.Repeat("a", 64) + ".com",
+		strings.Repeat("a.", 127) + "com",
+		"évil.com",
+	}
+	for _, host := range invalid {
+		assert.False(t, isValidHost(host), "expected invalid host: %q", host)
+	}
 }
 
 func TestHTTPMux_MissingCredentialChallenges(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
-		name    string
-		path    string
-		headers map[string]string
-		want    string
+		name       string
+		trustProxy bool
+		host       string
+		path       string
+		headers    map[string][]string
+		remoteAddr string
+		want       string
 	}{
 		{
 			// A TLS-terminating load balancer that sets no X-Forwarded-Proto.
-			name: "no forwarded proto",
+			name: "valid public host without forwarded headers",
+			host: "mcp.flashduty.com",
 			path: "/mcp",
-			want: `Bearer resource_metadata="https://mcp.example.com/.well-known/oauth-protected-resource/mcp"`,
+			want: `Bearer resource_metadata="https://mcp.flashduty.com/.well-known/oauth-protected-resource/mcp"`,
 		},
 		{
-			name:    "loopback",
-			path:    "/mcp",
-			headers: map[string]string{"X-Forwarded-Host": "127.0.0.1:11310"},
-			want:    `Bearer resource_metadata="http://127.0.0.1:11310/.well-known/oauth-protected-resource/mcp"`,
+			name: "valid loopback ipv4 host",
+			host: "127.0.0.1:8080",
+			path: "/mcp",
+			want: `Bearer resource_metadata="http://127.0.0.1:8080/.well-known/oauth-protected-resource/mcp"`,
 		},
 		{
-			name:    "unknown forwarded proto",
-			path:    "/mcp",
-			headers: map[string]string{"X-Forwarded-Proto": "gopher"},
-			want:    `Bearer resource_metadata="https://mcp.example.com/.well-known/oauth-protected-resource/mcp"`,
+			name: "valid loopback localhost host",
+			host: "localhost:11310",
+			path: "/mcp",
+			want: `Bearer resource_metadata="http://localhost:11310/.well-known/oauth-protected-resource/mcp"`,
 		},
 		{
-			name:    "forwarded http",
-			path:    "/mcp",
-			headers: map[string]string{"X-Forwarded-Proto": "http", "X-Forwarded-Host": "mcp.internal"},
-			want:    `Bearer resource_metadata="http://mcp.internal/.well-known/oauth-protected-resource/mcp"`,
-		},
-		{
-			name:    "behind proxy",
-			path:    "/mcp",
-			headers: map[string]string{"X-Forwarded-Proto": "https, http", "X-Forwarded-Host": "mcp.flashcat.cloud"},
-			want:    `Bearer resource_metadata="https://mcp.flashcat.cloud/.well-known/oauth-protected-resource/mcp"`,
+			name: "valid loopback ipv6 host",
+			host: "[::1]:11310",
+			path: "/mcp",
+			want: `Bearer resource_metadata="http://[::1]:11310/.well-known/oauth-protected-resource/mcp"`,
 		},
 		{
 			name: "legacy path",
+			host: "mcp.example.com",
 			path: "/flashduty",
 			want: `Bearer resource_metadata="https://mcp.example.com/.well-known/oauth-protected-resource/flashduty"`,
+		},
+		{
+			name:       "direct peer spoofing forwarded headers is ignored by default",
+			host:       "mcp.flashduty.com",
+			path:       "/mcp",
+			remoteAddr: "203.0.113.10:54321",
+			headers: map[string][]string{
+				"X-Forwarded-Host":  {"attacker.example"},
+				"X-Forwarded-Proto": {"http"},
+			},
+			want: `Bearer resource_metadata="https://mcp.flashduty.com/.well-known/oauth-protected-resource/mcp"`,
+		},
+		{
+			name:       "private peer forwarded host is ignored when trust proxy is disabled",
+			host:       "mcp.flashduty.com",
+			path:       "/mcp",
+			remoteAddr: "10.0.0.5:54321",
+			headers: map[string][]string{
+				"X-Forwarded-Host":  {"attacker.example"},
+				"X-Forwarded-Proto": {"http"},
+			},
+			want: `Bearer resource_metadata="https://mcp.flashduty.com/.well-known/oauth-protected-resource/mcp"`,
+		},
+		{
+			name:       "trust proxy honors valid loopback forwarded host",
+			trustProxy: true,
+			host:       "mcp.example.com",
+			path:       "/mcp",
+			headers:    map[string][]string{"X-Forwarded-Host": {"127.0.0.1:11310"}},
+			want:       `Bearer resource_metadata="http://127.0.0.1:11310/.well-known/oauth-protected-resource/mcp"`,
+		},
+		{
+			name:       "trust proxy ignores unknown forwarded proto",
+			trustProxy: true,
+			host:       "mcp.example.com",
+			path:       "/mcp",
+			headers:    map[string][]string{"X-Forwarded-Proto": {"gopher"}},
+			want:       `Bearer resource_metadata="https://mcp.example.com/.well-known/oauth-protected-resource/mcp"`,
+		},
+		{
+			name:       "trust proxy honors forwarded http and host",
+			trustProxy: true,
+			host:       "mcp.example.com",
+			path:       "/mcp",
+			headers: map[string][]string{
+				"X-Forwarded-Proto": {"http"},
+				"X-Forwarded-Host":  {"mcp.internal"},
+			},
+			want: `Bearer resource_metadata="http://mcp.internal/.well-known/oauth-protected-resource/mcp"`,
+		},
+		{
+			name:       "trust proxy honors chained forwarded proto with single forwarded host",
+			trustProxy: true,
+			host:       "mcp.example.com",
+			path:       "/mcp",
+			headers: map[string][]string{
+				"X-Forwarded-Proto": {"https, http"},
+				"X-Forwarded-Host":  {"mcp.flashcat.cloud"},
+			},
+			want: `Bearer resource_metadata="https://mcp.flashcat.cloud/.well-known/oauth-protected-resource/mcp"`,
+		},
+		{
+			name:       "trust proxy rejects path and fragment in forwarded host",
+			trustProxy: true,
+			host:       "mcp.flashduty.com",
+			path:       "/mcp",
+			headers:    map[string][]string{"X-Forwarded-Host": {"evil.com/phish#"}},
+			want:       `Bearer resource_metadata="https://mcp.flashduty.com/.well-known/oauth-protected-resource/mcp"`,
+		},
+		{
+			name:       "trust proxy rejects quotes and spaces in forwarded host",
+			trustProxy: true,
+			host:       "mcp.flashduty.com",
+			path:       "/mcp",
+			headers:    map[string][]string{"X-Forwarded-Host": {`evil.com" foo="bar`}},
+			want:       `Bearer resource_metadata="https://mcp.flashduty.com/.well-known/oauth-protected-resource/mcp"`,
+		},
+		{
+			name:       "trust proxy rejects userinfo in forwarded host",
+			trustProxy: true,
+			host:       "mcp.flashduty.com",
+			path:       "/mcp",
+			headers:    map[string][]string{"X-Forwarded-Host": {"evil.com@good.com"}},
+			want:       `Bearer resource_metadata="https://mcp.flashduty.com/.well-known/oauth-protected-resource/mcp"`,
+		},
+		{
+			name:       "trust proxy rejects CRLF in forwarded host",
+			trustProxy: true,
+			host:       "mcp.flashduty.com",
+			path:       "/mcp",
+			headers:    map[string][]string{"X-Forwarded-Host": {"evil.com\r\nX-Injected: 1"}},
+			want:       `Bearer resource_metadata="https://mcp.flashduty.com/.well-known/oauth-protected-resource/mcp"`,
+		},
+		{
+			name:       "trust proxy rejects comma-separated forwarded host",
+			trustProxy: true,
+			host:       "mcp.flashduty.com",
+			path:       "/mcp",
+			headers:    map[string][]string{"X-Forwarded-Host": {"evil.com, mcp.flashduty.com"}},
+			want:       `Bearer resource_metadata="https://mcp.flashduty.com/.well-known/oauth-protected-resource/mcp"`,
+		},
+		{
+			name:       "trust proxy rejects multiple forwarded host header lines",
+			trustProxy: true,
+			host:       "mcp.flashduty.com",
+			path:       "/mcp",
+			headers:    map[string][]string{"X-Forwarded-Host": {"evil.com", "mcp.flashduty.com"}},
+			want:       `Bearer resource_metadata="https://mcp.flashduty.com/.well-known/oauth-protected-resource/mcp"`,
 		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			mux, reached := newTestMux("https://api.flashcat.cloud")
-			req := httptest.NewRequest(http.MethodPost, "http://mcp.example.com"+tt.path, nil)
-			for k, v := range tt.headers {
-				req.Header.Set(k, v)
+			mux, reached := newTestMux("https://api.flashcat.cloud", tt.trustProxy)
+			req := httptest.NewRequest(http.MethodPost, "http://"+tt.host+tt.path, nil)
+			if tt.remoteAddr != "" {
+				req.RemoteAddr = tt.remoteAddr
+			}
+			for k, vals := range tt.headers {
+				for _, v := range vals {
+					req.Header.Add(k, v)
+				}
 			}
 			rec := httptest.NewRecorder()
 			mux.ServeHTTP(rec, req)
@@ -281,7 +467,7 @@ func TestHTTPMux_CredentialPassesThrough(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			mux, reached := newTestMux("https://api.flashcat.cloud")
+			mux, reached := newTestMux("https://api.flashcat.cloud", false)
 			req := httptest.NewRequest(http.MethodPost, tt.target, nil)
 			if tt.authorization != "" {
 				req.Header.Set("Authorization", tt.authorization)
@@ -301,39 +487,91 @@ func TestHTTPMux_ProtectedResourceMetadata(t *testing.T) {
 
 	tests := []struct {
 		name         string
+		trustProxy   bool
+		host         string
 		path         string
-		headers      map[string]string
+		headers      map[string][]string
 		wantResource string
 	}{
 		{
 			name:         "path inserted",
+			host:         "mcp.example.com",
 			path:         "/.well-known/oauth-protected-resource/mcp",
 			wantResource: "https://mcp.example.com/mcp",
 		},
 		{
 			name:         "root describes /mcp",
+			host:         "mcp.example.com",
 			path:         "/.well-known/oauth-protected-resource",
 			wantResource: "https://mcp.example.com/mcp",
 		},
 		{
 			name:         "legacy path",
+			host:         "mcp.example.com",
 			path:         "/.well-known/oauth-protected-resource/flashduty",
 			wantResource: "https://mcp.example.com/flashduty",
 		},
 		{
-			name:         "behind proxy",
+			name:         "loopback host uses http",
+			host:         "127.0.0.1:8080",
 			path:         "/.well-known/oauth-protected-resource/mcp",
-			headers:      map[string]string{"X-Forwarded-Proto": "https", "X-Forwarded-Host": "mcp.flashcat.cloud"},
+			wantResource: "http://127.0.0.1:8080/mcp",
+		},
+		{
+			name: "spoofed forwarded host ignored by default",
+			host: "mcp.flashduty.com",
+			path: "/.well-known/oauth-protected-resource/mcp",
+			headers: map[string][]string{
+				"X-Forwarded-Proto": {"http"},
+				"X-Forwarded-Host":  {"attacker.example"},
+			},
+			wantResource: "https://mcp.flashduty.com/mcp",
+		},
+		{
+			name:       "trust proxy honors valid forwarded host and proto",
+			trustProxy: true,
+			host:       "mcp.example.com",
+			path:       "/.well-known/oauth-protected-resource/mcp",
+			headers: map[string][]string{
+				"X-Forwarded-Proto": {"https"},
+				"X-Forwarded-Host":  {"mcp.flashcat.cloud"},
+			},
 			wantResource: "https://mcp.flashcat.cloud/mcp",
+		},
+		{
+			name:         "trust proxy rejects path injection in forwarded host",
+			trustProxy:   true,
+			host:         "mcp.flashduty.com",
+			path:         "/.well-known/oauth-protected-resource/mcp",
+			headers:      map[string][]string{"X-Forwarded-Host": {"evil.com/phish#"}},
+			wantResource: "https://mcp.flashduty.com/mcp",
+		},
+		{
+			name:         "trust proxy rejects comma-separated forwarded host",
+			trustProxy:   true,
+			host:         "mcp.flashduty.com",
+			path:         "/.well-known/oauth-protected-resource/mcp",
+			headers:      map[string][]string{"X-Forwarded-Host": {"evil.com, mcp.flashduty.com"}},
+			wantResource: "https://mcp.flashduty.com/mcp",
+		},
+		{
+			name:         "trust proxy rejects CRLF in forwarded host",
+			trustProxy:   true,
+			host:         "mcp.flashduty.com",
+			path:         "/.well-known/oauth-protected-resource/mcp",
+			headers:      map[string][]string{"X-Forwarded-Host": {"evil.com\r\nX-Injected: 1"}},
+			wantResource: "https://mcp.flashduty.com/mcp",
 		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			mux, _ := newTestMux("https://api.flashcat.cloud")
-			req := httptest.NewRequest(http.MethodGet, "http://mcp.example.com"+tt.path, nil)
-			for k, v := range tt.headers {
-				req.Header.Set(k, v)
+			mux, _ := newTestMux("https://api.flashcat.cloud", tt.trustProxy)
+			req := httptest.NewRequest(http.MethodGet, "http://"+tt.host+tt.path, nil)
+			for k, vals := range tt.headers {
+				for _, v := range vals {
+					req.Header.Add(k, v)
+				}
 			}
 			rec := httptest.NewRecorder()
 			mux.ServeHTTP(rec, req)
@@ -355,6 +593,46 @@ func TestHTTPMux_ProtectedResourceMetadata(t *testing.T) {
 				t.Fatalf("authorization_servers = %v", got.AuthorizationServers)
 			}
 		})
+	}
+}
+
+func TestHTTPMux_InvalidHostFailsClosed(t *testing.T) {
+	t.Parallel()
+
+	badHosts := []string{
+		"",
+		"evil.com/phish#",
+		`evil.com" foo="bar`,
+		"evil.com@good.com",
+		"evil.com\r\nX-Injected: 1",
+		"evil.com, mcp.flashduty.com",
+	}
+	paths := []string{
+		"/mcp",
+		"/.well-known/oauth-protected-resource/mcp",
+		"/.well-known/oauth-protected-resource",
+	}
+
+	for _, trustProxy := range []bool{false, true} {
+		for _, host := range badHosts {
+			for _, path := range paths {
+				mux, reached := newTestMux("https://api.flashcat.cloud", trustProxy)
+				req := httptest.NewRequest(http.MethodGet, path, nil)
+				req.Host = host
+				if trustProxy {
+					req.Header.Set("X-Forwarded-Host", "evil.com/phish#")
+				}
+				rec := httptest.NewRecorder()
+				mux.ServeHTTP(rec, req)
+
+				assert.Equal(t, http.StatusBadRequest, rec.Code, "trustProxy=%v host=%q path=%s", trustProxy, host, path)
+				assert.Empty(t, rec.Header().Get("WWW-Authenticate"), "trustProxy=%v host=%q path=%s", trustProxy, host, path)
+				if host != "" {
+					assert.NotContains(t, rec.Body.String(), host, "invalid host must not be reflected in body")
+				}
+				assert.False(t, *reached, "invalid host must not reach MCP handler")
+			}
+		}
 	}
 }
 

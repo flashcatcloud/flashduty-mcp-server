@@ -77,6 +77,7 @@ var (
 				EnabledToolsets: enabledToolsets,
 				ReadOnly:        viper.GetBool("read-only"),
 				Port:            viper.GetString("port"),
+				TrustProxy:      viper.GetBool("trust-proxy"),
 				OutputFormat:    viper.GetString("output-format"),
 				LogFilePath:     viper.GetString("log-file"),
 			}
@@ -122,6 +123,7 @@ func init() {
 
 	// Add flags for http command
 	httpCmd.Flags().String("port", "11310", "Port to listen on")
+	httpCmd.Flags().Bool("trust-proxy", false, "Trust X-Forwarded-Host and X-Forwarded-Proto headers from a reverse proxy when building OAuth metadata URLs")
 
 	// Bind flag to viper
 	_ = viper.BindPFlag("app_key", rootCmd.PersistentFlags().Lookup("app-key"))
@@ -133,6 +135,7 @@ func init() {
 	_ = viper.BindPFlag("export-translations", rootCmd.PersistentFlags().Lookup("export-translations"))
 	_ = viper.BindPFlag("base_url", rootCmd.PersistentFlags().Lookup("base-url"))
 	_ = viper.BindPFlag("port", httpCmd.Flags().Lookup("port"))
+	_ = viper.BindPFlag("trust-proxy", httpCmd.Flags().Lookup("trust-proxy"))
 
 	// Add subcommands
 	rootCmd.AddCommand(stdioCmd)
