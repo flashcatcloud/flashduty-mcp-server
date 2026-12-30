@@ -13,7 +13,7 @@ The Flashduty MCP Server is a [Model Context Protocol (MCP)](https://modelcontex
 
 | Item | Value |
 |---|---|
-| URL | `https://mcp.flashcat.cloud/mcp` |
+| URL | `https://mcp.flashduty.com/mcp` |
 | Transport | Streamable HTTP only. The legacy SSE transport (`GET /sse`) is not supported: `GET` returns `405 Method Not Allowed`. A host that only speaks SSE needs an upgrade or the local `stdio` server. |
 | Auth | OAuth: give the host the URL with no credentials and sign in to Flashduty in the browser. APP key: header `Authorization: Bearer <APP key>`, or `?app_key=<APP key>` when the host can't set headers. A request with neither gets `401` with a `WWW-Authenticate` header pointing to `/.well-known/oauth-protected-resource/mcp`. Both act as you, with the same access. |
 | Toolsets | `core` by default. Add more with `?toolsets=core,oncall-schedules` on the URL; see [Available Toolsets](#available-toolsets). |
@@ -30,7 +30,7 @@ The Flashduty MCP Server is a [Model Context Protocol (MCP)](https://modelcontex
   {
     "mcpServers": {
       "flashduty": {
-        "url": "https://mcp.flashcat.cloud/mcp"
+        "url": "https://mcp.flashduty.com/mcp"
       }
     }
   }
@@ -44,7 +44,7 @@ Paste this into an agent that can edit its host's MCP config:
 
 ```text
 Set up the Flashduty MCP server for this host.
-1. Add an MCP server named "flashduty" to this host's MCP config: URL https://mcp.flashcat.cloud/mcp, transport Streamable HTTP, no headers or credentials (I will sign in with OAuth). It serves the "core" toolset; to add toolsets, append ?toolsets=core,<toolset> to the URL (names: https://github.com/flashcatcloud/flashduty-mcp-server#available-toolsets).
+1. Add an MCP server named "flashduty" to this host's MCP config: URL https://mcp.flashduty.com/mcp, transport Streamable HTTP, no headers or credentials (I will sign in with OAuth). It serves the "core" toolset; to add toolsets, append ?toolsets=core,<toolset> to the URL (names: https://github.com/flashcatcloud/flashduty-mcp-server#available-toolsets).
 2. Unless this host supports the MCP Skills extension, install the skill: npx skills add flashcatcloud/flashduty-mcp-server -y -g
 3. Tell me how to reload MCP servers in this host. I will finish the Flashduty sign-in in my browser.
 Do not ask me for an APP key in this chat. If this host can't sign in with OAuth, tell me which file and field take the "Authorization: Bearer <APP key>" header, and I will add the key myself.

@@ -13,7 +13,7 @@ Flashduty MCP Server 是 Flashduty 开放 API 的 [Model Context Protocol (MCP)]
 
 | 项目 | 说明 |
 |---|---|
-| 地址 | `https://mcp.flashcat.cloud/mcp` |
+| 地址 | `https://mcp.flashduty.com/mcp` |
 | 传输协议 | 只支持 Streamable HTTP。不支持旧版 SSE 传输（`GET /sse`），`GET` 请求返回 `405 Method Not Allowed`。只支持 SSE 的客户端需要升级，或改用本地 `stdio` 服务。 |
 | 认证 | OAuth：客户端只填地址、不填凭据，在浏览器中登录 Flashduty。APP Key：请求头 `Authorization: Bearer <APP Key>`；客户端无法设置请求头时用 `?app_key=<APP Key>`。两者都没有的请求返回 `401`，`WWW-Authenticate` 头指向 `/.well-known/oauth-protected-resource/mcp`。两种方式都以你的身份调用，权限相同。 |
 | 工具集 | 默认 `core`。在地址后加 `?toolsets=core,oncall-schedules` 启用更多，见[工具集](#工具集)。 |
@@ -30,7 +30,7 @@ Flashduty MCP Server 是 Flashduty 开放 API 的 [Model Context Protocol (MCP)]
   {
     "mcpServers": {
       "flashduty": {
-        "url": "https://mcp.flashcat.cloud/mcp"
+        "url": "https://mcp.flashduty.com/mcp"
       }
     }
   }
@@ -44,7 +44,7 @@ Flashduty MCP Server 是 Flashduty 开放 API 的 [Model Context Protocol (MCP)]
 
 ```text
 帮我在当前宿主中接入 Flashduty MCP Server。
-1. 在宿主的 MCP 配置中添加名为 "flashduty" 的 MCP 服务：地址 https://mcp.flashcat.cloud/mcp，传输协议 Streamable HTTP，不填请求头和凭据（我会用 OAuth 登录）。默认提供 "core" 工具集；需要更多工具集时，在地址后追加 ?toolsets=core,<工具集>（名称见 https://github.com/flashcatcloud/flashduty-mcp-server/blob/main/README_zh.md#工具集）。
+1. 在宿主的 MCP 配置中添加名为 "flashduty" 的 MCP 服务：地址 https://mcp.flashduty.com/mcp，传输协议 Streamable HTTP，不填请求头和凭据（我会用 OAuth 登录）。默认提供 "core" 工具集；需要更多工具集时，在地址后追加 ?toolsets=core,<工具集>（名称见 https://github.com/flashcatcloud/flashduty-mcp-server/blob/main/README_zh.md#工具集）。
 2. 宿主不支持 MCP Skills 扩展时，安装 skill：npx skills add flashcatcloud/flashduty-mcp-server -y -g
 3. 告诉我如何在这个宿主里重新加载 MCP 服务，我会在浏览器中完成 Flashduty 登录。
 不要在对话里向我索要 APP Key。宿主无法用 OAuth 登录时，告诉我在哪个文件、哪个字段填写 "Authorization: Bearer <APP Key>" 请求头，由我自己填入 Key。
