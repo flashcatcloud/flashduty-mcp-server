@@ -1,0 +1,49 @@
+name: Official MCP Registry Publish
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v5
+
+      - name: Publish server metadata to Official MCP Registry
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+          MCP_PUBLISHER_VERSION: v1.8.59
+          MCP_PUBLISHER_SHA256: e0ba114f5b674f9284de511a88103fbd9a3ec0020c036638ac755adca86e9808
+        run: |
+          set -eu
+          if [ "${REF_TYPE}" = "tag" ]; then
+            pkg_version="${REF_NAME#v}"
+            case "${pkg_version}" in
+              *-*)
+                echo "Skipping Official MCP Registry publish for prerelease ${REF_NAME}."
+                exit 0
+                ;;
+            esac
+            jq --arg v "${pkg_version}" '.version = $v' server.json > /tmp/server.json
+          else
+            cp server.json /tmp/server.json
+          fi
+          tarball="/tmp/mcp-publisher.tar.gz"
+          curl -fsSL \
+            "https://github.com/modelcontextprotocol/registry/releases/download/${MCP_PUBLISHER_VERSION}/mcp-publisher_linux_amd64.tar.gz" \
+            -o "${tarball}"
+          echo "${MCP_PUBLISHER_SHA256}  ${tarball}" | sha256sum -c -
+          tar -xzf "${tarball}" -C /tmp mcp-publisher
+          /tmp/mcp-publisher validate /tmp/server.json
+          /tmp/mcp-publisher login github-oidc
+          /tmp/mcp-publisher publish --skip-existing /tmp/server.json
