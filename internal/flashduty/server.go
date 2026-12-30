@@ -12,6 +12,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"net/url"
 	"os"
 	"os/signal"
 	"runtime/debug"
@@ -406,6 +407,12 @@ type HTTPServerConfig struct {
 	// Flashduty API Base URL
 	BaseURL string
 
+	// BaseURLByHost optionally maps an incoming HTTP request host (lowercase,
+	// e.g. "mcp.example.com") to a specific Flashduty API base URL. Matched
+	// hosts use the mapped URL for both RFC 9728 authorization_servers metadata
+	// and upstream API calls; unmatched hosts fall back to BaseURL.
+	BaseURLByHost map[string]string
+
 	// EnabledToolsets restricts which toolsets the HTTP server exposes (defaults to all)
 	EnabledToolsets []string
 
@@ -514,11 +521,9 @@ func httpContextFunc(ctx context.Context, r *http.Request, defaultBaseURL string
 	return ContextWithConfig(ctx, buildHTTPRequestConfig(r, defaultBaseURL, false, slog.Default()))
 }
 
-// requestOrigin returns the validated scheme and host the client used to reach
-// this server. Forwarded headers (X-Forwarded-Host, X-Forwarded-Proto) are only
-// honored when trustProxy is true; otherwise they are ignored. Returns ("", false)
-// when no syntactically valid host is available.
-func requestOrigin(r *http.Request, trustProxy bool) (string, bool) {
+// requestHost returns the validated host the client used to reach this server.
+// X-Forwarded-Host is only honored when trustProxy is true.
+func requestHost(r *http.Request, trustProxy bool) (string, bool) {
 	var host string
 	if trustProxy {
 		host = forwardedHost(r)
@@ -529,7 +534,85 @@ func requestOrigin(r *http.Request, trustProxy bool) (string, bool) {
 		}
 		host = r.Host
 	}
+	return host, true
+}
+
+// requestOrigin returns the validated scheme and host the client used to reach
+// this server. Forwarded headers (X-Forwarded-Host, X-Forwarded-Proto) are only
+// honored when trustProxy is true; otherwise they are ignored. Returns ("", false)
+// when no syntactically valid host is available.
+func requestOrigin(r *http.Request, trustProxy bool) (string, bool) {
+	host, ok := requestHost(r, trustProxy)
+	if !ok {
+		return "", false
+	}
 	return requestScheme(r, host, trustProxy) + "://" + host, true
+}
+
+// ParseBaseURLByHost parses a comma-separated list of "host=https://api-origin"
+// mappings into a validated, lowercase-keyed map. Empty input returns nil, nil.
+func ParseBaseURLByHost(raw string) (map[string]string, error) {
+	if strings.TrimSpace(raw) == "" {
+		return nil, nil
+	}
+	entries := make(map[string]string)
+	for _, part := range strings.Split(raw, ",") {
+		item := strings.TrimSpace(part)
+		if item == "" {
+			continue
+		}
+		host, target, ok := strings.Cut(item, "=")
+		if !ok {
+			return nil, fmt.Errorf("invalid base-url-by-host entry %q: expected host=url", item)
+		}
+		host = strings.TrimSpace(host)
+		target = strings.TrimSpace(target)
+		if host == "" || target == "" {
+			return nil, fmt.Errorf("invalid base-url-by-host entry %q: empty host or url", item)
+		}
+		entries[host] = target
+	}
+	return normalizeBaseURLByHost(entries)
+}
+
+func normalizeBaseURLByHost(in map[string]string) (map[string]string, error) {
+	if len(in) == 0 {
+		return nil, nil
+	}
+	out := make(map[string]string, len(in))
+	for rawHost, rawURL := range in {
+		host := strings.TrimSuffix(strings.ToLower(strings.TrimSpace(rawHost)), ".")
+		if !isValidHost(host) {
+			return nil, fmt.Errorf("invalid base-url-by-host key %q", rawHost)
+		}
+		trimmedURL := strings.TrimRight(strings.TrimSpace(rawURL), "/")
+		u, err := url.Parse(trimmedURL)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+			return nil, fmt.Errorf("invalid base-url-by-host target %q for host %q", rawURL, rawHost)
+		}
+		out[host] = trimmedURL
+	}
+	return out, nil
+}
+
+func resolveRequestBaseURL(r *http.Request, defaultBaseURL string, baseURLByHost map[string]string, trustProxy bool) string {
+	if len(baseURLByHost) == 0 {
+		return defaultBaseURL
+	}
+	host, ok := requestHost(r, trustProxy)
+	if !ok {
+		return defaultBaseURL
+	}
+	key := strings.TrimSuffix(strings.ToLower(host), ".")
+	if mapped, exists := baseURLByHost[key]; exists {
+		return mapped
+	}
+	if hostname, _, err := net.SplitHostPort(key); err == nil {
+		if mapped, exists := baseURLByHost[strings.TrimSuffix(hostname, ".")]; exists {
+			return mapped
+		}
+	}
+	return defaultBaseURL
 }
 
 // forwardedHost returns the X-Forwarded-Host value when exactly one header
@@ -693,30 +776,32 @@ func requireCredential(path string, next http.Handler, trustProxy bool) http.Han
 
 // protectedResourceMetadataHandler serves RFC 9728 metadata for the MCP
 // endpoint at path. The resource identifier is derived from the request
-// origin; the authorization server is the Flashduty API base URL.
-func protectedResourceMetadataHandler(path, authorizationServer string, trustProxy bool) http.Handler {
+// origin; the authorization server is the Flashduty API base URL resolved for
+// the request host.
+func protectedResourceMetadataHandler(path, authorizationServer string, baseURLByHost map[string]string, trustProxy bool) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		origin, ok := requestOrigin(r, trustProxy)
 		if !ok {
 			http.Error(w, "invalid Host header", http.StatusBadRequest)
 			return
 		}
+		authServer := resolveRequestBaseURL(r, authorizationServer, baseURLByHost, trustProxy)
 		auth.ProtectedResourceMetadataHandler(&oauthex.ProtectedResourceMetadata{
 			Resource:             origin + path,
-			AuthorizationServers: []string{authorizationServer},
+			AuthorizationServers: []string{authServer},
 		}).ServeHTTP(w, r)
 	})
 }
 
 // newHTTPMux routes the MCP endpoints behind requireCredential and serves
 // their protected resource metadata. The root well-known path describes /mcp.
-func newHTTPMux(mcpHandler http.Handler, baseURL string, trustProxy bool) *http.ServeMux {
+func newHTTPMux(mcpHandler http.Handler, baseURL string, baseURLByHost map[string]string, trustProxy bool) *http.ServeMux {
 	mux := http.NewServeMux()
 	for _, path := range []string{"/mcp", "/flashduty"} { // /flashduty is kept for backward compatibility
 		mux.Handle(path, requireCredential(path, mcpHandler, trustProxy))
-		mux.Handle(wellKnownProtectedResourcePath+path, protectedResourceMetadataHandler(path, baseURL, trustProxy))
+		mux.Handle(wellKnownProtectedResourcePath+path, protectedResourceMetadataHandler(path, baseURL, baseURLByHost, trustProxy))
 	}
-	mux.Handle(wellKnownProtectedResourcePath, protectedResourceMetadataHandler("/mcp", baseURL, trustProxy))
+	mux.Handle(wellKnownProtectedResourcePath, protectedResourceMetadataHandler("/mcp", baseURL, baseURLByHost, trustProxy))
 	return mux
 }
 
@@ -731,6 +816,10 @@ func newHTTPHandler(cfg HTTPServerConfig, translator translations.TranslationHel
 	defaultBaseURL := strings.TrimSpace(cfg.BaseURL)
 	if defaultBaseURL == "" {
 		defaultBaseURL = defaultFlashdutyBaseURL
+	}
+	baseURLByHost, err := normalizeBaseURLByHost(cfg.BaseURLByHost)
+	if err != nil {
+		return nil, err
 	}
 
 	enabledToolsets := cfg.EnabledToolsets
@@ -760,12 +849,13 @@ func newHTTPHandler(cfg HTTPServerConfig, translator translations.TranslationHel
 		} else {
 			ctx = trace.ContextWithTraceContext(ctx, traceCtx)
 		}
-		reqCfg := buildHTTPRequestConfig(r, defaultBaseURL, cfg.ReadOnly, logger)
+		requestBaseURL := resolveRequestBaseURL(r, defaultBaseURL, baseURLByHost, cfg.TrustProxy)
+		reqCfg := buildHTTPRequestConfig(r, requestBaseURL, cfg.ReadOnly, logger)
 		reqCfg.Version = cfg.Version
 		mcpHandler.ServeHTTP(w, r.WithContext(ContextWithConfig(ctx, reqCfg)))
 	})
 
-	return newHTTPMux(withRequestContext, defaultBaseURL, cfg.TrustProxy), nil
+	return newHTTPMux(withRequestContext, defaultBaseURL, baseURLByHost, cfg.TrustProxy), nil
 }
 
 func RunHTTPServer(cfg HTTPServerConfig) error {

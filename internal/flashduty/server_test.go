@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -195,7 +196,7 @@ func newTestMux(baseURL string, trustProxy bool) (http.Handler, *bool) {
 	return newHTTPMux(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		reached = true
 		w.WriteHeader(http.StatusOK)
-	}), baseURL, trustProxy), &reached
+	}), baseURL, nil, trustProxy), &reached
 }
 
 func TestIsValidHost(t *testing.T) {
@@ -593,6 +594,166 @@ func TestHTTPMux_ProtectedResourceMetadata(t *testing.T) {
 				t.Fatalf("authorization_servers = %v", got.AuthorizationServers)
 			}
 		})
+	}
+}
+
+func TestParseBaseURLByHost(t *testing.T) {
+	t.Parallel()
+
+	got, err := ParseBaseURLByHost(" MCP.Example.COM=https://api.example.com/ , mcp.other.org=https://api.other.org ")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	want := map[string]string{
+		"mcp.example.com": "https://api.example.com",
+		"mcp.other.org":   "https://api.other.org",
+	}
+	if !maps.Equal(got, want) {
+		t.Fatalf("ParseBaseURLByHost() = %v, want %v", got, want)
+	}
+
+	if empty, err := ParseBaseURLByHost("   "); err != nil || empty != nil {
+		t.Fatalf("empty input = (%v, %v), want (nil, nil)", empty, err)
+	}
+
+	for _, bad := range []string{
+		"missing-equals",
+		"=https://api.example.com",
+		"mcp.example.com=",
+		"evil.com/path=https://api.example.com",
+		"mcp.example.com=ftp://api.example.com",
+		"mcp.example.com=https://user:pass@api.example.com",
+		"mcp.example.com=https://api.example.com?foo=bar",
+	} {
+		if _, err := ParseBaseURLByHost(bad); err == nil {
+			t.Errorf("ParseBaseURLByHost(%q) expected error, got nil", bad)
+		}
+	}
+}
+
+func TestHTTPMux_BaseURLByHost(t *testing.T) {
+	t.Parallel()
+
+	hostMap := map[string]string{
+		"mcp.flashduty.com": "https://api.flashduty.com",
+	}
+
+	tests := []struct {
+		name           string
+		trustProxy     bool
+		host           string
+		forwardedHost  string
+		wantResource   string
+		wantAuthServer string
+	}{
+		{
+			name:           "mapped host uses paired authorization server",
+			host:           "mcp.flashduty.com",
+			wantResource:   "https://mcp.flashduty.com/mcp",
+			wantAuthServer: "https://api.flashduty.com",
+		},
+		{
+			name:           "unmapped host uses default authorization server",
+			host:           "mcp.flashcat.cloud",
+			wantResource:   "https://mcp.flashcat.cloud/mcp",
+			wantAuthServer: "https://api.flashcat.cloud",
+		},
+		{
+			name:           "trust proxy resolves mapped host from X-Forwarded-Host",
+			trustProxy:     true,
+			host:           "127.0.0.1:11310",
+			forwardedHost:  "mcp.flashduty.com",
+			wantResource:   "https://mcp.flashduty.com/mcp",
+			wantAuthServer: "https://api.flashduty.com",
+		},
+		{
+			name:           "spoofed X-Forwarded-Host ignored when trustProxy is false",
+			trustProxy:     false,
+			host:           "mcp.flashcat.cloud",
+			forwardedHost:  "mcp.flashduty.com",
+			wantResource:   "https://mcp.flashcat.cloud/mcp",
+			wantAuthServer: "https://api.flashcat.cloud",
+		},
+		{
+			name:           "mapped host with explicit port matches host key",
+			host:           "mcp.flashduty.com:443",
+			wantResource:   "https://mcp.flashduty.com:443/mcp",
+			wantAuthServer: "https://api.flashduty.com",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			mux := newHTTPMux(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.WriteHeader(http.StatusOK)
+			}), "https://api.flashcat.cloud", hostMap, tt.trustProxy)
+
+			req := httptest.NewRequest(http.MethodGet, "http://"+tt.host+"/.well-known/oauth-protected-resource", nil)
+			if tt.forwardedHost != "" {
+				req.Header.Set("X-Forwarded-Host", tt.forwardedHost)
+			}
+			rec := httptest.NewRecorder()
+			mux.ServeHTTP(rec, req)
+
+			if rec.Code != http.StatusOK {
+				t.Fatalf("status = %d, want 200", rec.Code)
+			}
+			var got struct {
+				Resource             string   `json:"resource"`
+				AuthorizationServers []string `json:"authorization_servers"`
+			}
+			if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+				t.Fatalf("decode metadata: %v", err)
+			}
+			if got.Resource != tt.wantResource {
+				t.Fatalf("resource = %q, want %q", got.Resource, tt.wantResource)
+			}
+			if !slices.Equal(got.AuthorizationServers, []string{tt.wantAuthServer}) {
+				t.Fatalf("authorization_servers = %v, want [%s]", got.AuthorizationServers, tt.wantAuthServer)
+			}
+		})
+	}
+}
+
+func TestNewHTTPHandler_BaseURLByHostValidationAndRouting(t *testing.T) {
+	t.Parallel()
+
+	_, err := newHTTPHandler(HTTPServerConfig{
+		Version: "test",
+		BaseURLByHost: map[string]string{
+			"mcp.example.com": "ftp://invalid.example.com",
+		},
+	}, translations.NullTranslationHelper, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err == nil {
+		t.Fatal("expected error for invalid BaseURLByHost target, got nil")
+	}
+
+	handler, err := newHTTPHandler(HTTPServerConfig{
+		Version: "test",
+		BaseURL: "https://api.flashcat.cloud",
+		BaseURLByHost: map[string]string{
+			"MCP.Flashduty.COM": "https://api.flashduty.com/",
+		},
+	}, translations.NullTranslationHelper, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err != nil {
+		t.Fatalf("newHTTPHandler() error = %v", err)
+	}
+
+	req := httptest.NewRequest(http.MethodGet, "http://mcp.flashduty.com/.well-known/oauth-protected-resource", nil)
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200", rec.Code)
+	}
+	var got struct {
+		AuthorizationServers []string `json:"authorization_servers"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatalf("decode metadata: %v", err)
+	}
+	if !slices.Equal(got.AuthorizationServers, []string{"https://api.flashduty.com"}) {
+		t.Fatalf("authorization_servers = %v, want [https://api.flashduty.com]", got.AuthorizationServers)
 	}
 }
 

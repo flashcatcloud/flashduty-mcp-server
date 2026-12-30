@@ -103,6 +103,7 @@ Every option is an environment variable and a flag; the flag wins when both are 
 | `FLASHDUTY_ENABLE_COMMAND_LOGGING` | `--enable-command-logging` | `false` | stdio only, debugging: log the raw JSON-RPC traffic, including tool arguments and results with any secrets in them. Do not enable it in shared or production deployments |
 | - | `--port` | `11310` | `http` only: listen port |
 | `FLASHDUTY_TRUST_PROXY` | `--trust-proxy` | `false` | `http` only: trust `X-Forwarded-Host` and `X-Forwarded-Proto` from a reverse proxy when building OAuth metadata URLs (enable only when the proxy strips or overwrites client-supplied forwarded headers) |
+| `FLASHDUTY_BASE_URL_BY_HOST` | `--base-url-by-host` | - | `http` only: comma-separated `host=url` mappings (e.g. `mcp.example.com=https://api.example.com`) so multiple MCP domains route OAuth metadata and API calls to their paired API origin |
 | - | `--export-translations` | `false` | Write the tool descriptions to `flashduty-mcp-server-config.json` (see i18n below) |
 | `TZ` | - | system default | Timezone of log timestamps, such as `Asia/Shanghai`. Containers without timezone data fall back to `Asia/Shanghai` |
 

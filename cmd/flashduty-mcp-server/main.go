@@ -69,11 +69,17 @@ var (
 				return err
 			}
 
+			baseURLByHost, err := flashduty.ParseBaseURLByHost(viper.GetString("base-url-by-host"))
+			if err != nil {
+				return err
+			}
+
 			httpServerConfig := flashduty.HTTPServerConfig{
 				Version:         version,
 				Commit:          commit,
 				Date:            date,
 				BaseURL:         viper.GetString("base_url"),
+				BaseURLByHost:   baseURLByHost,
 				EnabledToolsets: enabledToolsets,
 				ReadOnly:        viper.GetBool("read-only"),
 				Port:            viper.GetString("port"),
@@ -124,6 +130,7 @@ func init() {
 	// Add flags for http command
 	httpCmd.Flags().String("port", "11310", "Port to listen on")
 	httpCmd.Flags().Bool("trust-proxy", false, "Trust X-Forwarded-Host and X-Forwarded-Proto headers from a reverse proxy when building OAuth metadata URLs")
+	httpCmd.Flags().String("base-url-by-host", "", "Comma-separated host=url pairs mapping incoming HTTP Host values to Flashduty API base URLs (e.g. mcp.example.com=https://api.example.com)")
 
 	// Bind flag to viper
 	_ = viper.BindPFlag("app_key", rootCmd.PersistentFlags().Lookup("app-key"))
@@ -136,6 +143,7 @@ func init() {
 	_ = viper.BindPFlag("base_url", rootCmd.PersistentFlags().Lookup("base-url"))
 	_ = viper.BindPFlag("port", httpCmd.Flags().Lookup("port"))
 	_ = viper.BindPFlag("trust-proxy", httpCmd.Flags().Lookup("trust-proxy"))
+	_ = viper.BindPFlag("base-url-by-host", httpCmd.Flags().Lookup("base-url-by-host"))
 
 	// Add subcommands
 	rootCmd.AddCommand(stdioCmd)
