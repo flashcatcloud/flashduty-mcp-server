@@ -49,7 +49,7 @@ func getE2EBaseURL() string {
 	getBaseURLOnce.Do(func() {
 		baseURL = os.Getenv("FLASHDUTY_E2E_BASE_URL")
 		if baseURL == "" {
-			baseURL = "https://api.flashcat.cloud"
+			baseURL = "https://api.flashduty.com"
 		}
 	})
 	return baseURL
