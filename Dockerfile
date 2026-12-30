@@ -1,7 +1,7 @@
 # The build stage runs on the builder's native platform and cross-compiles
 # (pure Go, CGO off) for each target, so multi-arch builds never run the Go
 # toolchain under QEMU emulation.
-FROM --platform=$BUILDPLATFORM golang:1.26.4-alpine AS build
+FROM --platform=$BUILDPLATFORM golang:1.27.5-alpine AS build
 ARG VERSION="dev"
 ARG TARGETOS
 ARG TARGETARCH
