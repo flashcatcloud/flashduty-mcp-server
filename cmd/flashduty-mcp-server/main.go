@@ -119,7 +119,7 @@ func init() {
 	rootCmd.PersistentFlags().String("log-file", "", "Path to log file")
 	rootCmd.PersistentFlags().Bool("enable-command-logging", false, "When enabled, the server will log all command requests and responses to the log file")
 	rootCmd.PersistentFlags().Bool("export-translations", false, "Save translations to a JSON file")
-	rootCmd.PersistentFlags().String("base-url", "https://api.flashcat.cloud", "Specify the Flashduty API base URL")
+	rootCmd.PersistentFlags().String("base-url", "https://api.flashduty.com", "Specify the Flashduty API base URL")
 
 	// Add flags for http command
 	httpCmd.Flags().String("port", "11310", "Port to listen on")

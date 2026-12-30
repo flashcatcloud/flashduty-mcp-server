@@ -19,7 +19,7 @@ The Flashduty MCP Server is a [Model Context Protocol (MCP)](https://modelcontex
 | Toolsets | `core` by default. Add more with `?toolsets=core,oncall-schedules` on the URL; see [Available Toolsets](#available-toolsets). |
 | Read-only | `?read_only=true` hides every write tool. |
 | Self-hosted | `flashduty-mcp-server stdio` for a local host, or `flashduty-mcp-server http` (port `11310`, endpoint `/mcp`). See [Self-hosted server](#self-hosted-server). |
-| Private deployment | Run the self-hosted server with `--base-url` or `FLASHDUTY_BASE_URL` set to your API address (default `https://api.flashcat.cloud`). The URL above always calls Flashduty SaaS and ignores `?base_url=`. |
+| Private deployment | Run the self-hosted server with `--base-url` or `FLASHDUTY_BASE_URL` set to your API address (default `https://api.flashduty.com`). The URL above always calls Flashduty SaaS and ignores `?base_url=`. |
 
 ### Connect your client
 
@@ -98,7 +98,7 @@ Every option is an environment variable and a flag; the flag wins when both are 
 | `FLASHDUTY_TOOLSETS` | `--toolsets` | `core` (stdio); every toolset (http) | Comma-separated toolsets. In `http` mode, the toolsets a connection may select with `?toolsets=` |
 | `FLASHDUTY_READ_ONLY` | `--read-only` | `false` | Read-only mode (`1` or `true`). In `http` mode a client's `?read_only=false` can't turn it off |
 | `FLASHDUTY_OUTPUT_FORMAT` | `--output-format` | `json` | Tool result format: `json` or `toon` |
-| `FLASHDUTY_BASE_URL` | `--base-url` | `https://api.flashcat.cloud` | Flashduty API address |
+| `FLASHDUTY_BASE_URL` | `--base-url` | `https://api.flashduty.com` | Flashduty API address |
 | `FLASHDUTY_LOG_FILE` | `--log-file` | stderr | Log file path |
 | `FLASHDUTY_ENABLE_COMMAND_LOGGING` | `--enable-command-logging` | `false` | stdio only, debugging: log the raw JSON-RPC traffic, including tool arguments and results with any secrets in them. Do not enable it in shared or production deployments |
 | - | `--port` | `11310` | `http` only: listen port |

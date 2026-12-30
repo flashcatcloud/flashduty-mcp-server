@@ -22,7 +22,7 @@ FLASHDUTY_E2E_APP_KEY=<YOUR_APP_KEY> go test -v --tags e2e ./e2e
 | Variable | Required | Description |
 |----------|----------|-------------|
 | `FLASHDUTY_E2E_APP_KEY` | Yes | APP key for authenticating with Flashduty API |
-| `FLASHDUTY_E2E_BASE_URL` | No | Base URL for Flashduty API (default: `https://api.flashcat.cloud`) |
+| `FLASHDUTY_E2E_BASE_URL` | No | Base URL for Flashduty API (default: `https://api.flashduty.com`) |
 | `FLASHDUTY_E2E_DEBUG` | No | Set to any value to run tests in debug mode (in-process) |
 
 ### Debug Mode

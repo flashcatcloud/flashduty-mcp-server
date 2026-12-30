@@ -27,7 +27,7 @@ const (
 	flashdutyClientKey      = contextKey("flashdutyClient")
 	clientInfoKey           = contextKey("clientInfo")
 	httpRequestCtxKey       = contextKey("httpRequestCtx")
-	defaultFlashdutyBaseURL = "https://api.flashcat.cloud"
+	defaultFlashdutyBaseURL = "https://api.flashduty.com"
 	maxUpstreamErrorBytes   = 64 * 1024
 )
 

@@ -30,7 +30,7 @@ COPY --from=build /bin/flashduty-mcp-server .
 
 # Set environment variables for Flashduty
 ENV FLASHDUTY_APP_KEY=""
-ENV FLASHDUTY_BASE_URL="https://api.flashcat.cloud"
+ENV FLASHDUTY_BASE_URL="https://api.flashduty.com"
 ENV FLASHDUTY_READ_ONLY=""
 ENV FLASHDUTY_TOOLSETS=""
 ENV FLASHDUTY_LOG_FILE=""

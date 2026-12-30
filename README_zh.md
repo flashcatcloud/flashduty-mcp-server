@@ -19,7 +19,7 @@ Flashduty MCP Server 是 Flashduty 开放 API 的 [Model Context Protocol (MCP)]
 | 工具集 | 默认 `core`。在地址后加 `?toolsets=core,oncall-schedules` 启用更多，见[工具集](#工具集)。 |
 | 只读 | `?read_only=true` 隐藏所有写操作工具。 |
 | 自托管 | 本地客户端用 `flashduty-mcp-server stdio`；或 `flashduty-mcp-server http`（端口 `11310`，路径 `/mcp`）。见[自托管](#自托管)。 |
-| 私有化部署 | 运行自托管服务，用 `--base-url` 或 `FLASHDUTY_BASE_URL` 指向你的 API 地址（默认 `https://api.flashcat.cloud`）。上面的地址始终调用 Flashduty SaaS，忽略 `?base_url=`。 |
+| 私有化部署 | 运行自托管服务，用 `--base-url` 或 `FLASHDUTY_BASE_URL` 指向你的 API 地址（默认 `https://api.flashduty.com`）。上面的地址始终调用 Flashduty SaaS，忽略 `?base_url=`。 |
 
 ### 在客户端中接入
 
@@ -98,7 +98,7 @@ Flashduty MCP Server 是 Flashduty 开放 API 的 [Model Context Protocol (MCP)]
 | `FLASHDUTY_TOOLSETS` | `--toolsets` | `core`（stdio）；全部工具集（http） | 逗号分隔的工具集。`http` 模式下是连接可用 `?toolsets=` 选择的范围 |
 | `FLASHDUTY_READ_ONLY` | `--read-only` | `false` | 只读模式（`1` 或 `true`）。`http` 模式下客户端的 `?read_only=false` 无法关闭它 |
 | `FLASHDUTY_OUTPUT_FORMAT` | `--output-format` | `json` | 工具结果格式：`json` 或 `toon` |
-| `FLASHDUTY_BASE_URL` | `--base-url` | `https://api.flashcat.cloud` | Flashduty API 地址 |
+| `FLASHDUTY_BASE_URL` | `--base-url` | `https://api.flashduty.com` | Flashduty API 地址 |
 | `FLASHDUTY_LOG_FILE` | `--log-file` | stderr | 日志文件路径 |
 | `FLASHDUTY_ENABLE_COMMAND_LOGGING` | `--enable-command-logging` | `false` | 仅 stdio，用于调试：记录原始 JSON-RPC 流量，包括工具参数和结果及其中的密钥。不要在共享或生产环境开启 |
 | - | `--port` | `11310` | 仅 `http`：监听端口 |
