@@ -15,7 +15,7 @@ The implementation follows the same patterns as the GitHub MCP Server:
 
 Uses Flashduty's app_key authentication method via query parameters:
 ```
-https://api.flashcat.cloud/member/list?app_key=YOUR_APP_KEY
+https://api.flashduty.com/member/list?app_key=YOUR_APP_KEY
 ```
 
 ## Members Toolset
