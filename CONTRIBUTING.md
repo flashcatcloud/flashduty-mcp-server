@@ -52,6 +52,7 @@ Pushing a semver tag (`vX.Y.Z`) runs `.github/workflows/goreleaser.yml` and `.gi
 - **MCP Skills extension (`skills/list`)**: embedded in the binary and container image automatically.
 - **`npx skills`**: `npx skills add flashcatcloud/flashduty-mcp-server` reads `skills/flashduty-mcp/` from `main`.
 - **ClawHub / SkillHub / WorkBuddy**: when `CLAWHUB_TOKEN` is configured, `goreleaser.yml` runs `clawhub skill publish` (`slug: flashduty-mcp`), which is indexed by upstream ClawHub and domestic mirrors such as Tencent SkillHub / WorkBuddy; users can also import `flashduty-mcp-skill-vX.Y.Z.zip` directly.
+- **Official MCP Registry**: on stable `vX.Y.Z` tags (or manual `workflow_dispatch`), `.github/workflows/mcp-registry.yml` stamps the release version into `server.json` and publishes `io.github.flashcatcloud/flashduty-mcp-server` via `mcp-publisher` using GitHub Actions OIDC.
 
 ## Resources
 

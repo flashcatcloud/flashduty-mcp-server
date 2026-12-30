@@ -1,0 +1,35 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.flashcatcloud/flashduty-mcp-server",
+  "title": "Flashduty",
+  "description": "Official Flashduty MCP server for incidents, alerts, on-call schedules, monitors, and status pages.",
+  "version": "0.11.2",
+  "websiteUrl": "https://docs.flashduty.com/en/developer/mcp-server",
+  "repository": {
+    "url": "https://github.com/flashcatcloud/flashduty-mcp-server",
+    "source": "github",
+    "id": "1013170614"
+  },
+  "icons": [
+    {
+      "src": "https://www.flashduty.com/flashduty.png",
+      "mimeType": "image/png",
+      "sizes": [
+        "300x300"
+      ]
+    },
+    {
+      "src": "https://docs.flashduty.com/favicon.svg",
+      "mimeType": "image/svg+xml",
+      "sizes": [
+        "any"
+      ]
+    }
+  ],
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://mcp.flashduty.com/mcp"
+    }
+  ]
+}
